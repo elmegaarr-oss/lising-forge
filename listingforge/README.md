@@ -1,5 +1,10 @@
 # ListingForge — Deploy Guide
 
+## Recent Updates
+- ✅ Next.js upgraded to 15.5.14 (fixed security vulnerability)
+- ✅ Updated for async cookies() API in Next.js 15
+- ✅ package-lock.json now tracked for consistent builds
+
 ## 1. Supabase (5 min)
 1. Go to https://supabase.com → New project
 2. Copy URL and keys to `.env.local`
@@ -26,17 +31,20 @@ npm run dev
 # → http://localhost:3000
 ```
 
-## 5. Deploy to Vercel (3 min)
-```bash
-npm i -g vercel
-vercel
-# follow prompts, paste env vars when asked
-```
-Or: push to GitHub → connect repo at vercel.com → add env vars in dashboard.
+## 5. Deploy to Railway (3 min) — FREE!
+1. Go to https://railway.app
+2. Sign up with GitHub
+3. Create new project → Deploy from GitHub repo
+4. Select `listingforge` root (or set `Root directory: listingforge`)
+5. Add environment variables in dashboard (same as `.env.local`)
+6. Set `NEXT_PUBLIC_SITE_URL=https://your-railway-url.railway.app`
+7. Deploy!
 
-After deploy, update `.env.local` / Vercel env:
-- `NEXT_PUBLIC_SITE_URL=https://your-vercel-url.vercel.app`
-- Add the production URL to Supabase Auth allowed redirect URLs
+**Railway free tier:** 100 hours/month (enough for hobby projects)
+
+## 6. After Deploy
+- Go to Supabase Auth → URL Configuration → add your Railway URL as allowed redirect
+- Update NOWPayments webhook URL to `https://yourdomain/api/payments/webhook`
 
 ## Env variables needed
 ```
@@ -50,7 +58,7 @@ NEXT_PUBLIC_SITE_URL
 ```
 
 ## Cost at zero users: ~$0/month
-- Vercel: free tier
+- Railway: free tier (100 hours/month)
 - Supabase: free tier (500MB DB, 50K MAU)
 - OpenAI: pay per request (~$0.02/listing)
 - NOWPayments: 0.5% per transaction

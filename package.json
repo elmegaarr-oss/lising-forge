@@ -1,0 +1,14 @@
+{
+  "name": "listing-forge-root",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "install": "cd listingforge && npm install",
+    "build": "cd listingforge && npm run build",
+    "start": "cd listingforge && npm run start",
+    "dev": "cd listingforge && npm run dev"
+  },
+  "engines": {
+    "node": "20.x"
+  }
+}

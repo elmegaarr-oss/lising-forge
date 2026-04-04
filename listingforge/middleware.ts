@@ -10,7 +10,7 @@ export async function middleware(request: NextRequest) {
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) => {
+        setAll: (cs: any) => cs.forEach(({ name, value, options }: any) => {
           request.cookies.set(name, value)
           response.cookies.set(name, value, options)
         })

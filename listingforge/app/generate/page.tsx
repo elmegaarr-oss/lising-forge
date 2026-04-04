@@ -5,7 +5,7 @@ import Navbar from '@/components/Navbar'
 import GenerateClient from './GenerateClient'
 
 export default async function GeneratePage() {
-  const supabase = createClient()
+  const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 

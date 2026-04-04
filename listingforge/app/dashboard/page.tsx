@@ -8,7 +8,7 @@ import { Zap, History, ShoppingCart } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 
 export default async function DashboardPage() {
-  const supabase = createClient()
+  const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
@@ -62,7 +62,7 @@ export default async function DashboardPage() {
             <p className="text-gray-500 text-sm">No generations yet.</p>
           ) : (
             <div className="divide-y divide-gray-800">
-              {generations.map(g => (
+              {generations.map((g: any) => (
                 <div key={g.id} className="py-3 flex items-center justify-between">
                   <div>
                     <p className="text-sm text-white">{(g.input as any).product_name}</p>

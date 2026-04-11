@@ -1,16 +1,22 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { generateListing } from '@/lib/openai'
+import { checkRateLimit } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
+
+const VALID_PLATFORMS = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
 
 export async function POST(request: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  // 20 generations per hour per user
+  if (!checkRateLimit(`gen:${user.id}`, 20, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded. Max 20 generations per hour.' }, { status: 429 })
+  }
+
   const admin = createAdminClient()
 
-  // check credits
   const { data: profile } = await admin
     .from('profiles')
     .select('credits')
@@ -21,7 +27,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'No credits' }, { status: 402 })
   }
 
-  const { platform, language, input } = await request.json()
+  let body: any
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  const { platform, language, input } = body
+
+  // Basic input validation
+  if (typeof platform !== 'string' || !VALID_PLATFORMS.has(platform)) {
+    return NextResponse.json({ error: 'Invalid platform' }, { status: 400 })
+  }
+  if (typeof language !== 'string' || language.length > 50) {
+    return NextResponse.json({ error: 'Invalid language' }, { status: 400 })
+  }
+  if (typeof input !== 'object' || !input || typeof input.product_name !== 'string' || !input.product_name.trim()) {
+    return NextResponse.json({ error: 'product_name is required' }, { status: 400 })
+  }
 
   try {
     const output = await generateListing(platform, language, input)

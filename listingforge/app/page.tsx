@@ -85,7 +85,10 @@ export default function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-gray-800 py-8 text-center text-gray-600 text-sm">
-        © 2026 ListingForge · Built with AI
+        © 2026 ListingForge · Built by{' '}
+        <a href="mailto:uxmega@mail.ru" className="hover:text-gray-400 transition-colors">
+          Raphael Abdullin
+        </a>
       </footer>
     </div>
   )

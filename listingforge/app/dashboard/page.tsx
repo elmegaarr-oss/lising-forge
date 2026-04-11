@@ -1,11 +1,12 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { CREDIT_PACKAGES } from '@/lib/nowpayments'
 import { Zap, History, ShoppingCart } from 'lucide-react'
 import BuyCredits from './BuyCredits'
+import PaymentStatus from './PaymentStatus'
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -23,6 +24,11 @@ export default async function DashboardPage() {
     <>
       <Navbar credits={profile?.credits ?? 0} />
       <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
+
+        {/* Payment status banner */}
+        <Suspense fallback={null}>
+          <PaymentStatus />
+        </Suspense>
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

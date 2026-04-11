@@ -32,8 +32,13 @@ export async function createPayment(packageId: string, userId: string, orderId: 
 }
 
 export function verifyIpnSignature(payload: string, sig: string): boolean {
-  const crypto = require('crypto')
-  const hmac = crypto.createHmac('sha512', process.env.NOWPAYMENTS_IPN_SECRET!)
-  hmac.update(payload)
-  return hmac.digest('hex') === sig
+  const { createHmac, timingSafeEqual } = require('crypto')
+  const secret = process.env.NOWPAYMENTS_IPN_SECRET ?? ''
+  if (!secret || !sig) return false
+  try {
+    const digest = createHmac('sha512', secret).update(payload).digest('hex')
+    return timingSafeEqual(Buffer.from(digest), Buffer.from(sig))
+  } catch {
+    return false
+  }
 }

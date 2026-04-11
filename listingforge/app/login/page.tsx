@@ -23,10 +23,15 @@ export default function LoginPage() {
   }
 
   const signInGoogle = async () => {
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${location.origin}/api/auth/callback` }
-    })
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${location.origin}/api/auth/callback` }
+      })
+      if (error) setError(error.message)
+    } catch (err: any) {
+      setError('Google Sign-In failed: ' + err.message)
+    }
   }
 
   return (

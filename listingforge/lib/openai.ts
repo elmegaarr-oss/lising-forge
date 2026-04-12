@@ -31,9 +31,14 @@ export async function generateListing(
 
 async function generateWithOllama(prompt: string) {
   try {
+    // 120s timeout — Ollama needs time to load model into RAM on first request
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 120_000)
+
     const res = await fetch(`${OLLAMA_URL}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify({
         model: OLLAMA_MODEL,
         prompt: prompt,
@@ -41,6 +46,7 @@ async function generateWithOllama(prompt: string) {
         format: 'json'
       })
     })
+    clearTimeout(timeoutId)
 
     if (!res.ok) {
       throw new Error(`Ollama error: ${res.statusText}. Make sure Ollama is running on ${OLLAMA_URL}`)

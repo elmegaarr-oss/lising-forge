@@ -1,3 +1,6 @@
+// Allow up to 120s — Ollama needs time to load 4GB model into RAM on cold start
+export const maxDuration = 120
+
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { generateListing } from '@/lib/openai'
 import { checkRateLimit } from '@/lib/ratelimit'

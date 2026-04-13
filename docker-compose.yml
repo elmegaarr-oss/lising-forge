@@ -9,8 +9,27 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
-    # Автоматически тянет mistral после старта
-    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull mistral && wait"]
+    environment:
+      # Модель никогда не выгружается из памяти (решает проблему cold start)
+      - OLLAMA_KEEP_ALIVE=-1
+      # Разрешаем запросы с любых origins (нужно для тоннеля)
+      - OLLAMA_ORIGINS=*
+    # Стартуем сервер, пулим модель, сразу прогреваем (загружаем в RAM)
+    entrypoint: >
+      /bin/sh -c "
+        ollama serve &
+        echo 'Waiting for Ollama to start...' &&
+        sleep 6 &&
+        echo 'Pulling mistral...' &&
+        ollama pull mistral &&
+        echo 'Warming up model (loading into RAM)...' &&
+        curl -s -X POST http://localhost:11434/api/generate \
+          -H 'Content-Type: application/json' \
+          -d '{\"model\":\"mistral\",\"prompt\":\"hi\",\"stream\":false,\"options\":{\"num_predict\":1}}' \
+          > /dev/null &&
+        echo 'Model ready!' &&
+        wait
+      "
 
 volumes:
   ollama_data:

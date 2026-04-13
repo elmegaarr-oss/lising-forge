@@ -29,54 +29,117 @@ export async function generateListing(
   return generateWithOllama(prompt)
 }
 
-async function generateWithOllama(prompt: string) {
-  try {
-    // 120s timeout — Ollama needs time to load model into RAM on first request
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 120_000)
+async function generateWithOllama(prompt: string, attempt = 1): Promise<any> {
+  const MAX_ATTEMPTS = 3
+  const TIMEOUT_MS = 120_000 // 120s — модель весит 4GB, первая загрузка занимает время
 
-    const res = await fetch(`${OLLAMA_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: OLLAMA_MODEL,
-        prompt: prompt,
-        stream: false,
-        format: 'json'
+  try {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort('timeout'), TIMEOUT_MS)
+
+    let res: Response
+    try {
+      res = await fetch(`${OLLAMA_URL}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: OLLAMA_MODEL,
+          prompt,
+          stream: false,
+          format: 'json',
+          options: { temperature: 0.7 }
+        })
       })
-    })
-    clearTimeout(timeoutId)
+    } finally {
+      clearTimeout(timeoutId)
+    }
 
     if (!res.ok) {
-      throw new Error(`Ollama error: ${res.statusText}. Make sure Ollama is running on ${OLLAMA_URL}`)
+      const statusText = res.statusText || `HTTP ${res.status}`
+
+      // 502/503/504 — тоннель или Ollama временно недоступны, пробуем снова
+      if ([502, 503, 504].includes(res.status) && attempt < MAX_ATTEMPTS) {
+        console.warn(`Ollama attempt ${attempt} failed (${res.status}), retrying in 3s...`)
+        await sleep(3000)
+        return generateWithOllama(prompt, attempt + 1)
+      }
+
+      throw new Error(
+        res.status === 502
+          ? `Ollama недоступна — убедись что Docker контейнер запущен и туннель работает`
+          : res.status === 503
+          ? `Ollama перегружена, попробуй ещё раз через несколько секунд`
+          : `Ошибка Ollama (${res.status}): ${statusText}`
+      )
     }
 
     const data = await res.json()
-    try {
-      return JSON.parse(data.response || '{}')
-    } catch {
-      // Fallback: try to extract JSON from response
-      const jsonMatch = data.response.match(/\{[\s\S]*\}/)
-      return jsonMatch ? JSON.parse(jsonMatch[0]) : parseOllamaResponse(data.response)
+
+    if (!data.response) {
+      throw new Error('Ollama вернула пустой ответ. Попробуй ещё раз.')
     }
+
+    // Парсим JSON из ответа
+    try {
+      return JSON.parse(data.response)
+    } catch {
+      // Fallback: ищем JSON блок в тексте
+      const jsonMatch = data.response.match(/\{[\s\S]*\}/)
+      if (jsonMatch) {
+        try { return JSON.parse(jsonMatch[0]) } catch {}
+      }
+      // Последний fallback: парсим текст в структуру
+      return parseOllamaResponse(data.response)
+    }
+
   } catch (error: any) {
-    console.error('Ollama generation failed:', error.message)
-    throw new Error(`AI generation failed: ${error.message}`)
+    const isAbort = error.name === 'AbortError' || error === 'timeout'
+    const isNetwork = error.cause?.code === 'ECONNREFUSED' || error.message?.includes('fetch failed')
+
+    // Retry при сетевых ошибках
+    if ((isAbort || isNetwork) && attempt < MAX_ATTEMPTS) {
+      console.warn(`Ollama attempt ${attempt} error: ${error.message}, retrying in 3s...`)
+      await sleep(3000)
+      return generateWithOllama(prompt, attempt + 1)
+    }
+
+    const userMessage = isAbort
+      ? `Ollama не ответила вовремя (${TIMEOUT_MS / 1000}с). Модель загружается — попробуй ещё раз через 10 секунд.`
+      : isNetwork
+      ? `Не удалось подключиться к Ollama. Проверь что Docker запущен и туннель активен.`
+      : error.message || 'Неизвестная ошибка генерации'
+
+    console.error(`Ollama generation failed (attempt ${attempt}):`, error.message)
+    throw new Error(userMessage)
   }
 }
 
 async function generateWithOpenAI(prompt: string) {
-  const res = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    messages: [{ role: 'user', content: prompt }],
-    response_format: { type: 'json_object' },
-    temperature: 0.7
-  })
-  return JSON.parse(res.choices[0].message.content || '{}')
+  try {
+    const res = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: prompt }],
+      response_format: { type: 'json_object' },
+      temperature: 0.7
+    })
+    return JSON.parse(res.choices[0].message.content || '{}')
+  } catch (error: any) {
+    const msg = error?.status === 429
+      ? 'OpenAI rate limit — подожди минуту и попробуй снова'
+      : error?.status === 401
+      ? 'Неверный OpenAI API ключ'
+      : `OpenAI ошибка: ${error.message}`
+    throw new Error(msg)
+  }
 }
 
-// Helper: parse Ollama text response into structured JSON
+// Утилита
+function sleep(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+// Helper: парсим текстовый ответ Ollama в структурированный JSON
 function parseOllamaResponse(text: string) {
   const lines = text.split('\n').filter(l => l.trim())
   const result: any = {}

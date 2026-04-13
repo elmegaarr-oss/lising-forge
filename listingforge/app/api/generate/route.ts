@@ -1,7 +1,12 @@
 /**
- * SSE streaming endpoint — решает проблему 5-секундного таймаута тоннеля.
- * Сразу возвращает SSE-поток и шлёт heartbeat каждые 3с пока Ollama думает.
- * Тоннель (ngrok/cloudflared/etc) видит активный поток и не закрывает соединение.
+ * SSE streaming endpoint.
+ *
+ * Поток данных:
+ *   Browser ←SSE── Railway ←stream── cloudflared ←stream── Ollama (local)
+ *
+ * Ollama stream:true → первый токен ~1с после загрузки модели →
+ * cloudflared видит непрерывный поток байтов → не закрывает по таймауту.
+ * SSE к браузеру тоже живёт пока течёт поток.
  */
 export const maxDuration = 120
 
@@ -12,7 +17,6 @@ import { NextResponse } from 'next/server'
 
 const VALID_PLATFORMS = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
 
-// Простой хелпер — кодируем SSE-событие
 function sseEvent(data: object): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`)
 }
@@ -22,7 +26,6 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  // 20 generations per hour per user
   if (!checkRateLimit(`gen:${user.id}`, 20, 60 * 60 * 1000)) {
     return NextResponse.json({ error: 'Rate limit exceeded. Max 20 generations per hour.' }, { status: 429 })
   }
@@ -58,46 +61,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'product_name is required' }, { status: 400 })
   }
 
-  // Запускаем SSE-поток — тоннель сразу получает ответ и не закрывает соединение
   const stream = new ReadableStream({
     async start(controller) {
-      // Сразу шлём первое событие — тоннель видит что соединение живое
-      controller.enqueue(sseEvent({ type: 'status', message: 'Warming up model...' }))
+      const enqueue = (data: object) => {
+        try { controller.enqueue(sseEvent(data)) } catch {}
+      }
 
-      // Heartbeat каждые 3с — держим тоннель живым пока Ollama генерирует
-      let elapsed = 0
-      const heartbeat = setInterval(() => {
-        elapsed += 3
-        const message =
-          elapsed < 10 ? 'Loading model into memory...' :
-          elapsed < 30 ? 'Generating listing...' :
-          elapsed < 60 ? 'Almost done...' :
-          `Still working... (${elapsed}s)`
-        try {
-          controller.enqueue(sseEvent({ type: 'heartbeat', message, elapsed }))
-        } catch {
-          clearInterval(heartbeat)
-        }
-      }, 3000)
+      enqueue({ type: 'status', message: 'Connecting to model...' })
 
       try {
-        const output = await generateListing(platform, language, input)
+        const output = await generateListing(platform, language, input, (tokens) => {
+          // Прогресс токенов → forwarded в браузер как SSE
+          enqueue({ type: 'progress', tokens, message: `Generating... (${tokens} tokens)` })
+        })
 
-        // Списываем кредит + сохраняем генерацию
         await Promise.all([
           admin.from('profiles').update({ credits: profile.credits - 1 }).eq('id', user.id),
           admin.from('generations').insert({ user_id: user.id, platform, language, input, output })
         ])
 
-        controller.enqueue(sseEvent({
-          type: 'result',
-          output,
-          credits_left: profile.credits - 1
-        }))
+        enqueue({ type: 'result', output, credits_left: profile.credits - 1 })
       } catch (e: any) {
-        controller.enqueue(sseEvent({ type: 'error', error: e.message }))
+        enqueue({ type: 'error', error: e.message })
       } finally {
-        clearInterval(heartbeat)
         controller.close()
       }
     }
@@ -108,7 +94,7 @@ export async function POST(request: Request) {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no' // отключаем буферизацию в nginx/proxy
+      'X-Accel-Buffering': 'no'
     }
   })
 }

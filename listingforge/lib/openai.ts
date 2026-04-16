@@ -1,14 +1,22 @@
-const AI_PROVIDER = process.env.AI_PROVIDER || 'ollama'
-const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
+/**
+ * AI Generation Module
+ * Default: OpenAI (gpt-4o-mini for text, gpt-4o for image)
+ * Fallback: Ollama (set AI_PROVIDER=ollama for local dev)
+ */
+
+const AI_PROVIDER = process.env.AI_PROVIDER || 'openai'
+const OLLAMA_URL   = process.env.OLLAMA_URL   || 'http://localhost:11434'
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'mistral'
 
-let openai: any = null
-if (AI_PROVIDER === 'openai' && process.env.OPENAI_API_KEY) {
+function getOpenAIClient() {
+  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set')
   const OpenAI = require('openai')
-  openai = new OpenAI.default({ apiKey: process.env.OPENAI_API_KEY })
+  return new OpenAI.default({ apiKey: process.env.OPENAI_API_KEY })
 }
 
 type ProgressCallback = (tokens: number) => void
+
+// ─── Text listing ─────────────────────────────────────────────────────────────
 
 export async function generateListing(
   platform: string,
@@ -18,22 +26,77 @@ export async function generateListing(
 ) {
   const { buildPrompt } = await import('./prompts')
   const prompt = buildPrompt(platform, language, input)
-  if (AI_PROVIDER === 'openai' && openai) {
-    return generateWithOpenAI(prompt)
-  }
-  return generateWithOllamaStream(prompt, onProgress)
+  if (AI_PROVIDER === 'ollama') return generateWithOllama(prompt, onProgress)
+  return generateWithOpenAI(prompt)
 }
 
-async function generateWithOllamaStream(
-  prompt: string,
-  onProgress?: ProgressCallback,
-  attempt = 1
-): Promise<any> {
-  const MAX_ATTEMPTS = 3
-  const TIMEOUT_MS = 180000
+async function generateWithOpenAI(prompt: string) {
+  const client = getOpenAIClient()
+  try {
+    const res = await client.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: prompt }],
+      response_format: { type: 'json_object' },
+      temperature: 0.7,
+      max_tokens: 2000,
+    })
+    const content = res.choices[0].message.content
+    if (!content) throw new Error('OpenAI returned empty response')
+    return JSON.parse(content)
+  } catch (error: any) {
+    let msg = `OpenAI error: ${error.message}`
+    if (error?.status === 429) msg = 'OpenAI rate limit exceeded, try again in a minute'
+    if (error?.status === 401) msg = 'Invalid OpenAI API key'
+    if (error?.status === 503) msg = 'OpenAI is temporarily unavailable, try again shortly'
+    throw new Error(msg)
+  }
+}
 
+// ─── Image listing (always OpenAI Vision) ─────────────────────────────────────
+
+export async function generateListingFromImage(
+  platform: string,
+  language: string,
+  imageBase64: string,
+  imageMediaType: string,
+  input: Record<string, string>
+) {
+  const { buildImagePrompt } = await import('./prompts')
+  const prompt = buildImagePrompt(platform, language, input)
+  const client = getOpenAIClient()
+
+  try {
+    const res = await client.chat.completions.create({
+      model: 'gpt-4o',
+      max_tokens: 2500,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: `data:${imageMediaType};base64,${imageBase64}`, detail: 'high' } },
+          { type: 'text', text: prompt },
+        ],
+      }],
+      response_format: { type: 'json_object' },
+      temperature: 0.7,
+    })
+    const content = res.choices[0].message.content
+    if (!content) throw new Error('OpenAI Vision returned empty response')
+    return JSON.parse(content)
+  } catch (error: any) {
+    let msg = `OpenAI Vision error: ${error.message}`
+    if (error?.status === 429) msg = 'OpenAI rate limit exceeded, try again in a minute'
+    if (error?.status === 401) msg = 'Invalid OpenAI API key'
+    if (error?.status === 400) msg = 'Invalid image format (use JPEG/PNG/WEBP)'
+    throw new Error(msg)
+  }
+}
+
+// ─── Ollama fallback (local dev) ──────────────────────────────────────────────
+
+async function generateWithOllama(prompt: string, onProgress?: ProgressCallback, attempt = 1): Promise<any> {
+  const MAX_ATTEMPTS = 3
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort('timeout'), TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), 180_000)
 
   try {
     let res: Response
@@ -42,137 +105,51 @@ async function generateWithOllamaStream(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          model: OLLAMA_MODEL,
-          prompt,
-          stream: true,
-          format: 'json',
-          options: { temperature: 0.7 }
-        })
+        body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: true, format: 'json', options: { temperature: 0.7 } }),
       })
-    } finally {
-      clearTimeout(timeoutId)
-    }
+    } finally { clearTimeout(timeout) }
 
     if (!res.ok) {
       if ([502, 503, 504].includes(res.status) && attempt < MAX_ATTEMPTS) {
-        console.warn(`Ollama attempt ${attempt} failed (${res.status}), retrying in 3s...`)
-        await sleep(3000)
-        return generateWithOllamaStream(prompt, onProgress, attempt + 1)
+        await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1)
       }
-      const statusText = res.statusText || `HTTP ${res.status}`
-      throw new Error(
-        res.status === 502
-          ? 'Ollama unavailable - check Docker and tunnel'
-          : res.status === 503
-          ? 'Ollama overloaded, try again in a few seconds'
-          : `Ollama error (${res.status}): ${statusText}`
-      )
+      throw new Error(`Ollama error (${res.status}): ${res.statusText}`)
     }
 
     const reader = res.body!.getReader()
     const decoder = new TextDecoder()
-    let accumulated = ''
-    let tokenCount = 0
-    let lineBuffer = ''
+    let accumulated = '', tokenCount = 0, lineBuffer = ''
 
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
-
       lineBuffer += decoder.decode(value, { stream: true })
       const lines = lineBuffer.split('\n')
       lineBuffer = lines.pop() ?? ''
-
       for (const line of lines) {
         if (!line.trim()) continue
         let chunk: any
         try { chunk = JSON.parse(line) } catch { continue }
-
         if (chunk.response) {
           accumulated += chunk.response
           tokenCount++
-          if (onProgress && tokenCount % 5 === 0) {
-            onProgress(tokenCount)
-          }
+          if (onProgress && tokenCount % 5 === 0) onProgress(tokenCount)
         }
-
-        if (chunk.error) {
-          throw new Error(`Ollama error: ${chunk.error}`)
-        }
+        if (chunk.error) throw new Error(`Ollama: ${chunk.error}`)
       }
     }
 
-    if (!accumulated) {
-      throw new Error('Ollama returned empty response. Please try again.')
+    if (!accumulated) throw new Error('Ollama returned empty response')
+    try { return JSON.parse(accumulated) } catch {
+      const m = accumulated.match(/\{[\s\S]*\}/)
+      if (m) { try { return JSON.parse(m[0]) } catch {} }
+      throw new Error('Failed to parse Ollama response as JSON')
     }
-
-    try {
-      return JSON.parse(accumulated)
-    } catch {
-      const jsonMatch = accumulated.match(/\{[\s\S]*\}/)
-      if (jsonMatch) {
-        try { return JSON.parse(jsonMatch[0]) } catch {}
-      }
-      return parseOllamaResponse(accumulated)
-    }
-
   } catch (error: any) {
-    const isAbort = error.name === 'AbortError' || error === 'timeout'
-    const isNetwork = error.cause?.code === 'ECONNREFUSED' || error.message?.includes('fetch failed')
-
-    if ((isAbort || isNetwork) && attempt < MAX_ATTEMPTS) {
-      console.warn(`Ollama attempt ${attempt} error: ${error.message}, retrying in 3s...`)
-      await sleep(3000)
-      return generateWithOllamaStream(prompt, onProgress, attempt + 1)
-    }
-
-    const userMessage = isAbort
-      ? `Ollama timed out (${TIMEOUT_MS / 1000}s). Model is loading - try again in 30 seconds.`
-      : isNetwork
-      ? 'Could not connect to Ollama. Check Docker and tunnel.'
-      : error.message || 'Unknown generation error'
-
-    console.error(`Ollama generation failed (attempt ${attempt}):`, error.message)
-    throw new Error(userMessage)
+    const isNet = error.name === 'AbortError' || error.cause?.code === 'ECONNREFUSED'
+    if (isNet && attempt < MAX_ATTEMPTS) { await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1) }
+    throw new Error(error.message || 'Ollama generation failed')
   }
 }
 
-async function generateWithOpenAI(prompt: string) {
-  try {
-    const res = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
-      response_format: { type: 'json_object' },
-      temperature: 0.7
-    })
-    return JSON.parse(res.choices[0].message.content || '{}')
-  } catch (error: any) {
-    let msg = `OpenAI error: ${error.message}`
-    if (error?.status === 429) msg = 'OpenAI rate limit exceeded, try again in a minute'
-    if (error?.status === 401) msg = 'Invalid OpenAI API key'
-    throw new Error(msg)
-  }
-}
-
-function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
-function parseOllamaResponse(text: string) {
-  const lines = text.split('\n').filter((l: string) => l.trim())
-  const result: any = {}
-  for (const line of lines) {
-    if (line.toLowerCase().startsWith('title:')) {
-      result.title = line.replace(/^title:\s*/i, '').trim()
-    } else if (line.toLowerCase().startsWith('description:')) {
-      result.description = line.replace(/^description:\s*/i, '').trim()
-    } else if (line.toLowerCase().startsWith('bullet') || line.match(/^[-*]\s/)) {
-      if (!result.bullets) result.bullets = []
-      result.bullets.push(line.replace(/^[-*]\s*/, '').trim())
-    } else if (line.toLowerCase().startsWith('keyword') || line.toLowerCase().startsWith('tag')) {
-      result.search_terms = line.replace(/^(keyword|tag)s?:\s*/i, '').trim()
-    }
-  }
-  return result
-}
+function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }

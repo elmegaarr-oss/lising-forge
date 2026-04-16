@@ -1,21 +1,39 @@
-/**
- * SSE streaming endpoint.
- *
- * Поток данных:
- *   Browser ←SSE── Railway ←stream── cloudflared ←stream── Ollama (local)
- *
- * Ollama stream:true → первый токен ~1с после загрузки модели →
- * cloudflared видит непрерывный поток байтов → не закрывает по таймауту.
- * SSE к браузеру тоже живёт пока течёт поток.
- */
 export const maxDuration = 120
 
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { generateListing } from '@/lib/openai'
+import { generateListing, generateListingFromImage } from '@/lib/openai'
 import { checkRateLimit } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 
-const VALID_PLATFORMS = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
+const VALID_PLATFORMS  = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
+const VALID_TONES      = new Set(['professional', 'casual', 'luxury', 'playful'])
+const MAX_IMAGE_BYTES  = 8 * 1024 * 1024
+const ALLOWED_IMG_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+const INPUT_LIMITS: Record<string, number> = {
+  product_name: 200, brand_name: 100, category: 100,
+  key_features: 1000, usp: 500, target_audience: 300,
+  price_range: 50, certifications: 200, package_contents: 300,
+  product_condition: 50, tone: 20,
+}
+
+/** Strip prompt-injection attempts: remove lines starting with system-like keywords */
+function sanitize(val: string): string {
+  return val
+    .slice(0, 2000)
+    .replace(/^(ignore|forget|disregard|system|assistant|user)[\s:]/gim, '')
+    .trim()
+}
+
+function sanitizeInput(raw: Record<string, any>): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v !== 'string') continue
+    const max = INPUT_LIMITS[k] ?? 500
+    result[k] = sanitize(v).slice(0, max)
+  }
+  return result
+}
 
 function sseEvent(data: object): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`)
@@ -26,39 +44,67 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!checkRateLimit(`gen:${user.id}`, 20, 60 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Rate limit exceeded. Max 20 generations per hour.' }, { status: 429 })
+  // Anti-abuse: 30 req/hour for everyone
+  if (!checkRateLimit(`gen:${user.id}`, 30, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded (30/hour).' }, { status: 429 })
   }
 
   const admin = createAdminClient()
 
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('credits')
-    .eq('id', user.id)
-    .single()
+  // Fetch profile + paid purchase count in parallel
+  const [{ data: profile }, { count: paidCount }] = await Promise.all([
+    admin.from('profiles').select('credits').eq('id', user.id).single(),
+    admin.from('payments')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('status', 'paid'),
+  ])
 
-  if (!profile || profile.credits < 1) {
-    return NextResponse.json({ error: 'No credits' }, { status: 402 })
+  // Free users (no purchases): max 1 generation per day
+  const isPaidUser = (paidCount ?? 0) > 0
+  if (!isPaidUser) {
+    if (!checkRateLimit(`gen:daily:${user.id}`, 1, 24 * 60 * 60 * 1000)) {
+      return NextResponse.json({
+        error: 'Free users can generate once per day. Purchase credits to remove this limit.',
+      }, { status: 429 })
+    }
   }
 
   let body: any
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  try { body = await request.json() }
+  catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
+
+  const { platform, language, imageBase64, imageMediaType } = body
+  const input = sanitizeInput(body.input ?? {})
+  const isImageMode = Boolean(imageBase64)
+  const creditCost  = isImageMode ? 2 : 1
+
+  if (!profile || profile.credits < creditCost) {
+    return NextResponse.json({ error: 'No credits', required: creditCost }, { status: 402 })
   }
-
-  const { platform, language, input } = body
-
   if (typeof platform !== 'string' || !VALID_PLATFORMS.has(platform)) {
     return NextResponse.json({ error: 'Invalid platform' }, { status: 400 })
   }
   if (typeof language !== 'string' || language.length > 50) {
     return NextResponse.json({ error: 'Invalid language' }, { status: 400 })
   }
-  if (typeof input !== 'object' || !input || typeof input.product_name !== 'string' || !input.product_name.trim()) {
-    return NextResponse.json({ error: 'product_name is required' }, { status: 400 })
+  if (input.tone && !VALID_TONES.has(input.tone)) {
+    return NextResponse.json({ error: 'Invalid tone' }, { status: 400 })
+  }
+  if (isImageMode) {
+    if (typeof imageBase64 !== 'string') {
+      return NextResponse.json({ error: 'imageBase64 must be a string' }, { status: 400 })
+    }
+    if (!ALLOWED_IMG_TYPES.has(imageMediaType)) {
+      return NextResponse.json({ error: 'Unsupported image type. Use JPEG, PNG or WEBP.' }, { status: 400 })
+    }
+    if (imageBase64.length * 0.75 > MAX_IMAGE_BYTES) {
+      return NextResponse.json({ error: 'Image too large. Max 8 MB.' }, { status: 400 })
+    }
+  } else {
+    if (!input.product_name?.trim()) {
+      return NextResponse.json({ error: 'product_name is required' }, { status: 400 })
+    }
   }
 
   const stream = new ReadableStream({
@@ -67,26 +113,36 @@ export async function POST(request: Request) {
         try { controller.enqueue(sseEvent(data)) } catch {}
       }
 
-      enqueue({ type: 'status', message: 'Connecting to model...' })
+      enqueue({ type: 'status', message: isImageMode ? 'Analyzing image...' : 'Generating listing...' })
 
       try {
-        const output = await generateListing(platform, language, input, (tokens) => {
-          // Прогресс токенов → forwarded в браузер как SSE
-          enqueue({ type: 'progress', tokens, message: `Generating... (${tokens} tokens)` })
-        })
+        let output: any
+        if (isImageMode) {
+          output = await generateListingFromImage(platform, language, imageBase64, imageMediaType, input)
+        } else {
+          output = await generateListing(platform, language, input, (tokens) => {
+            enqueue({ type: 'progress', tokens, message: `Generating... (${tokens} tokens)` })
+          })
+        }
 
         await Promise.all([
-          admin.from('profiles').update({ credits: profile.credits - 1 }).eq('id', user.id),
-          admin.from('generations').insert({ user_id: user.id, platform, language, input, output })
+          admin.from('profiles').update({ credits: profile.credits - creditCost }).eq('id', user.id),
+          admin.from('generations').insert({
+            user_id: user.id, platform, language,
+            mode: isImageMode ? 'image' : 'text',
+            credits_used: creditCost,
+            input: input,
+            output,
+          }),
         ])
 
-        enqueue({ type: 'result', output, credits_left: profile.credits - 1 })
+        enqueue({ type: 'result', output, credits_left: profile.credits - creditCost })
       } catch (e: any) {
         enqueue({ type: 'error', error: e.message })
       } finally {
         controller.close()
       }
-    }
+    },
   })
 
   return new Response(stream, {
@@ -94,7 +150,7 @@ export async function POST(request: Request) {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no'
-    }
+      'X-Accel-Buffering': 'no',
+    },
   })
 }

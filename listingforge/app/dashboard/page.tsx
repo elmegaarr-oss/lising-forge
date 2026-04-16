@@ -4,9 +4,22 @@ import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { CREDIT_PACKAGES } from '@/lib/nowpayments'
-import { Zap, History, ShoppingCart } from 'lucide-react'
+import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 import PaymentStatus from './PaymentStatus'
+
+/** Get a human-readable title from a generation record regardless of mode */
+function getGenerationTitle(g: any): string {
+  const input = (g.input ?? {}) as Record<string, string>
+  // text mode
+  if (input.product_name?.trim()) return input.product_name.trim()
+  // image mode with brand
+  if (input.brand_name?.trim()) return `${input.brand_name.trim()} (photo)`
+  // image mode with notes
+  if (input.usp?.trim()) return `${input.usp.slice(0, 40).trim()}... (photo)`
+  // fallback
+  return g.mode === 'image' ? 'Photo listing' : 'Untitled listing'
+}
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -16,8 +29,11 @@ export default async function DashboardPage() {
   const admin = createAdminClient()
   const [{ data: profile }, { data: generations }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
-    admin.from('generations').select('id, platform, language, input, created_at')
-      .eq('user_id', user.id).order('created_at', { ascending: false }).limit(20)
+    admin.from('generations')
+      .select('id, platform, language, mode, input, credits_used, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(20)
   ])
 
   return (
@@ -25,10 +41,19 @@ export default async function DashboardPage() {
       <Navbar credits={profile?.credits ?? 0} />
       <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
 
-        {/* Payment status banner */}
+        {/* Payment status banner (success / cancelled / pending from query params) */}
         <Suspense fallback={null}>
           <PaymentStatus />
         </Suspense>
+
+        {/* Card payments temporarily unavailable banner */}
+        <div className="flex items-start gap-3 rounded-xl border border-yellow-600/40 bg-yellow-900/15 px-4 py-3 text-sm text-yellow-300">
+          <CreditCard size={16} className="mt-0.5 shrink-0 opacity-80" />
+          <span>
+            <strong>Card payments are temporarily unavailable.</strong>{' '}
+            You can still pay with cryptocurrency. We apologize for the inconvenience.
+          </span>
+        </div>
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -65,17 +90,25 @@ export default async function DashboardPage() {
         <div className="card">
           <h2 className="font-semibold text-white mb-4">Recent Generations</h2>
           {!generations?.length ? (
-            <p className="text-gray-500 text-sm">No generations yet.</p>
+            <p className="text-gray-500 text-sm">No generations yet. <Link href="/generate" className="text-brand hover:underline">Create your first listing →</Link></p>
           ) : (
             <div className="divide-y divide-gray-800">
               {generations.map((g: any) => (
-                <div key={g.id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-white">{(g.input as any).product_name}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {g.platform} · {g.language} · {new Date(g.created_at).toLocaleDateString()}
-                    </p>
+                <div key={g.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {g.mode === 'image' && (
+                      <ImageIcon size={14} className="text-gray-500 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm text-white truncate">{getGenerationTitle(g)}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {g.platform} · {g.language} · {new Date(g.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
                   </div>
+                  <span className="text-xs text-gray-600 shrink-0">
+                    {g.credits_used ?? 1}cr
+                  </span>
                 </div>
               ))}
             </div>

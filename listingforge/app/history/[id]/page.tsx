@@ -13,7 +13,8 @@ function getTitle(g: any): string {
   return g.mode === 'image' ? 'Photo listing' : 'Listing'
 }
 
-export default async function HistoryPage({ params }: { params: { id: string } }) {
+export default async function HistoryPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -23,7 +24,7 @@ export default async function HistoryPage({ params }: { params: { id: string } }
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('generations')
       .select('id, platform, language, mode, input, output, credits_used, created_at')
-      .eq('id', params.id)
+      .eq('id', id)
       .eq('user_id', user.id)
       .single(),
   ])

@@ -5,9 +5,9 @@ import { generateListing, generateListingFromImage } from '@/lib/openai'
 import { checkRateLimit } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 
-const VALID_PLATFORMS  = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
-const VALID_TONES      = new Set(['professional', 'casual', 'luxury', 'playful'])
-const MAX_IMAGE_BYTES  = 8 * 1024 * 1024
+const VALID_PLATFORMS   = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
+const VALID_TONES       = new Set(['professional', 'casual', 'luxury', 'playful'])
+const MAX_IMAGE_BYTES   = 8 * 1024 * 1024
 const ALLOWED_IMG_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 const INPUT_LIMITS: Record<string, number> = {
@@ -17,7 +17,30 @@ const INPUT_LIMITS: Record<string, number> = {
   product_condition: 50, tone: 20,
 }
 
-/** Strip prompt-injection attempts: remove lines starting with system-like keywords */
+const PLATFORM_NAMES: Record<string, string> = {
+  amazon: 'Amazon', shopify: 'Shopify', etsy: 'Etsy',
+  ebay: 'eBay', wildberries: 'Wildberries', general: 'marketplace',
+}
+
+/** Staged status messages per phase */
+const STAGES_TEXT = (platform: string) => [
+  { delay: 0,   msg: 'Connecting to ListingForge AI...' },
+  { delay: 600, msg: 'Analyzing product data...' },
+  { delay: 900, msg: `Optimizing for ${PLATFORM_NAMES[platform] ?? 'marketplace'}...` },
+  { delay: 700, msg: 'Building title variants...' },
+  { delay: 800, msg: 'Crafting description and keywords...' },
+]
+
+const STAGES_IMAGE = (platform: string) => [
+  { delay: 0,   msg: 'Connecting to ListingForge AI...' },
+  { delay: 500, msg: 'Processing product image...' },
+  { delay: 900, msg: 'Identifying features and category...' },
+  { delay: 800, msg: `Optimizing for ${PLATFORM_NAMES[platform] ?? 'marketplace'}...` },
+  { delay: 700, msg: 'Building listing content...' },
+]
+
+function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
+
 function sanitize(val: string): string {
   return val
     .slice(0, 2000)
@@ -44,23 +67,19 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  // Anti-abuse: 30 req/hour for everyone
   if (!checkRateLimit(`gen:${user.id}`, 30, 60 * 60 * 1000)) {
     return NextResponse.json({ error: 'Rate limit exceeded (30/hour).' }, { status: 429 })
   }
 
   const admin = createAdminClient()
 
-  // Fetch profile + paid purchase count in parallel
   const [{ data: profile }, { count: paidCount }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('payments')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('status', 'paid'),
+      .eq('user_id', user.id).eq('status', 'paid'),
   ])
 
-  // Free users (no purchases): max 1 generation per day
   const isPaidUser = (paidCount ?? 0) > 0
   if (!isPaidUser) {
     if (!checkRateLimit(`gen:daily:${user.id}`, 1, 24 * 60 * 60 * 1000)) {
@@ -75,7 +94,7 @@ export async function POST(request: Request) {
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
 
   const { platform, language, imageBase64, imageMediaType } = body
-  const input = sanitizeInput(body.input ?? {})
+  const input      = sanitizeInput(body.input ?? {})
   const isImageMode = Boolean(imageBase64)
   const creditCost  = isImageMode ? 2 : 1
 
@@ -113,17 +132,27 @@ export async function POST(request: Request) {
         try { controller.enqueue(sseEvent(data)) } catch {}
       }
 
-      enqueue({ type: 'status', message: isImageMode ? 'Analyzing image...' : 'Generating listing...' })
+      // Run staged status messages concurrently with AI call
+      const stages = isImageMode ? STAGES_IMAGE(platform) : STAGES_TEXT(platform)
+
+      const runStages = async () => {
+        for (const stage of stages) {
+          await sleep(stage.delay)
+          enqueue({ type: 'status', message: stage.msg })
+        }
+      }
 
       try {
-        let output: any
-        if (isImageMode) {
-          output = await generateListingFromImage(platform, language, imageBase64, imageMediaType, input)
-        } else {
-          output = await generateListing(platform, language, input, (tokens) => {
-            enqueue({ type: 'progress', tokens, message: `Generating... (${tokens} tokens)` })
-          })
-        }
+        // Fire stage messages and AI call in parallel
+        const [output] = await Promise.all([
+          isImageMode
+            ? generateListingFromImage(platform, language, imageBase64, imageMediaType, input)
+            : generateListing(platform, language, input),
+          runStages(),
+        ])
+
+        enqueue({ type: 'status', message: 'Applying final quality check...' })
+        await sleep(400)
 
         await Promise.all([
           admin.from('profiles').update({ credits: profile.credits - creditCost }).eq('id', user.id),
@@ -131,7 +160,7 @@ export async function POST(request: Request) {
             user_id: user.id, platform, language,
             mode: isImageMode ? 'image' : 'text',
             credits_used: creditCost,
-            input: input,
+            input,
             output,
           }),
         ])

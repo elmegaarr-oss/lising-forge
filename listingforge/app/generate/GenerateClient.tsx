@@ -6,19 +6,26 @@ import ResultCard from '@/components/ResultCard'
 
 interface Props { initialCredits: number }
 
-export default function GenerateClient({ initialCredits }: Props) {
+export default function GenerateClient({ initialCredits: _ }: Props) {
   const router = useRouter()
-  const [result, setResult] = useState<any>(null)
+  const [result, setResult]     = useState<any>(null)
   const [platform, setPlatform] = useState('amazon')
 
   return (
     <>
       <GenerateForm
-        onResult={(data, _credits) => setResult(data)}
+        onPlatformChange={setPlatform}
+        onResult={(data) => {
+          setResult(data)
+          // scroll to result smoothly
+          setTimeout(() => {
+            document.getElementById('listing-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }, 100)
+        }}
         onNoCredits={() => router.push('/dashboard?buy=true')}
       />
       {result && (
-        <div className="mt-8">
+        <div id="listing-result" className="mt-8 pt-8 border-t border-gray-800">
           <ResultCard result={result} platform={platform} />
         </div>
       )}

@@ -38,9 +38,10 @@ const CONDITIONS = [
 interface Props {
   onResult: (data: any, creditsLeft: number) => void
   onNoCredits: () => void
+  onPlatformChange?: (platform: string) => void
 }
 
-export default function GenerateForm({ onResult, onNoCredits }: Props) {
+export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }: Props) {
   const [mode, setMode]         = useState<'text' | 'image'>('text')
   const [platform, setPlatform] = useState('amazon')
   const [language, setLanguage] = useState('English')
@@ -202,7 +203,8 @@ export default function GenerateForm({ onResult, onNoCredits }: Props) {
         <label className="label">Platform</label>
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {PLATFORMS.map(p => (
-            <button key={p.id} type="button" onClick={() => setPlatform(p.id)}
+            <button key={p.id} type="button"
+              onClick={() => { setPlatform(p.id); onPlatformChange?.(p.id) }}
               className={`py-2 px-3 rounded-lg text-sm font-medium border transition-colors ${
                 platform === p.id
                   ? 'border-brand bg-brand/10 text-brand'

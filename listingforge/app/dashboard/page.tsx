@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { CREDIT_PACKAGES } from '@/lib/nowpayments'
-import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon } from 'lucide-react'
+import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon, ExternalLink } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 import PaymentStatus from './PaymentStatus'
 
@@ -94,22 +94,26 @@ export default async function DashboardPage() {
           ) : (
             <div className="divide-y divide-gray-800">
               {generations.map((g: any) => (
-                <div key={g.id} className="py-3 flex items-center justify-between gap-3">
+                <Link key={g.id} href={`/history/${g.id}`}
+                  className="py-3 flex items-center justify-between gap-3 hover:bg-gray-800/40 -mx-4 px-4 rounded-lg transition-colors group">
                   <div className="flex items-center gap-2 min-w-0">
-                    {g.mode === 'image' && (
-                      <ImageIcon size={14} className="text-gray-500 shrink-0" />
-                    )}
+                    {g.mode === 'image'
+                      ? <ImageIcon size={14} className="text-gray-500 shrink-0" />
+                      : <div className="w-3.5 h-3.5 shrink-0" />}
                     <div className="min-w-0">
-                      <p className="text-sm text-white truncate">{getGenerationTitle(g)}</p>
+                      <p className="text-sm text-white truncate group-hover:text-brand transition-colors">
+                        {getGenerationTitle(g)}
+                      </p>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {g.platform} · {g.language} · {new Date(g.created_at).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs text-gray-600 shrink-0">
-                    {g.credits_used ?? 1}cr
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-gray-600">{g.credits_used ?? 1}cr</span>
+                    <ExternalLink size={13} className="text-gray-600 group-hover:text-brand transition-colors" />
+                  </div>
+                </Link>
               ))}
             </div>
           )}

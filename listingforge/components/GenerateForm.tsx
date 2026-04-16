@@ -1,6 +1,13 @@
 'use client'
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type } from 'lucide-react'
+
+function loadPref(key: string, fallback: string): string {
+  try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
+}
+function savePref(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch {}
+}
 
 const PLATFORMS = [
   { id: 'amazon',      label: 'Amazon' },
@@ -43,8 +50,8 @@ interface Props {
 
 export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }: Props) {
   const [mode, setMode]         = useState<'text' | 'image'>('text')
-  const [platform, setPlatform] = useState('amazon')
-  const [language, setLanguage] = useState('English')
+  const [platform, setPlatform] = useState(() => loadPref('lf_platform', 'amazon'))
+  const [language, setLanguage] = useState(() => loadPref('lf_language', 'English'))
   const [loading, setLoading]   = useState(false)
   const [progressMsg, setProgressMsg] = useState('')
   const [error, setError]       = useState('')
@@ -65,6 +72,9 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
     tone:              'professional',
   })
   const abortRef  = useRef<AbortController | null>(null)
+
+  // Sync initial platform to parent
+  useEffect(() => { onPlatformChange?.(platform) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const fileInput = useRef<HTMLInputElement>(null)
 
   const set = (k: string) =>
@@ -204,7 +214,7 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {PLATFORMS.map(p => (
             <button key={p.id} type="button"
-              onClick={() => { setPlatform(p.id); onPlatformChange?.(p.id) }}
+              onClick={() => { setPlatform(p.id); savePref('lf_platform', p.id); onPlatformChange?.(p.id) }}
               className={`py-2 px-3 rounded-lg text-sm font-medium border transition-colors ${
                 platform === p.id
                   ? 'border-brand bg-brand/10 text-brand'
@@ -220,7 +230,7 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="label">Output Language</label>
-          <select value={language} onChange={e => setLanguage(e.target.value)} className="input">
+          <select value={language} onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }} className="input">
             {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
         </div>
@@ -372,7 +382,8 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
               <Loader2 size={14} className="animate-spin" />
               {progressMsg || 'Processing...'}
             </span>
-            <button type="button" onClick={() => { abortRef.current?.abort(); setLoading(false); setProgressMsg('') }}
+            <button type="button"
+              onClick={() => { abortRef.current?.abort(); setLoading(false); setProgressMsg('') }}
               className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
               Cancel
             </button>

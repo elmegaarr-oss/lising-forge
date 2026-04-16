@@ -21,7 +21,15 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const { pathname } = request.nextUrl
 
-  if (!user && (pathname.startsWith('/dashboard') || pathname.startsWith('/generate'))) {
+  // Logged-in users: redirect away from landing/auth pages to dashboard
+  const guestOnlyPages = ['/', '/login', '/register']
+  if (user && guestOnlyPages.includes(pathname)) {
+    return NextResponse.redirect(new URL('/dashboard', request.url))
+  }
+
+  // Logged-out users: redirect away from protected app pages to login
+  const protectedPrefixes = ['/dashboard', '/generate', '/history']
+  if (!user && protectedPrefixes.some(p => pathname.startsWith(p))) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
@@ -29,5 +37,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/generate/:path*']
+  matcher: ['/', '/login', '/register', '/dashboard/:path*', '/generate/:path*', '/history/:path*']
 }

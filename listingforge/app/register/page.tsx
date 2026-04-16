@@ -42,13 +42,13 @@ export default function RegisterPage() {
           <Link href="/" className="inline-flex items-center gap-2 font-bold text-xl text-white">
             <Zap className="text-brand" size={22} /> ListingForge
           </Link>
-          <p className="text-gray-400 mt-2">Get 5 free listings today</p>
+          <p className="text-gray-400 mt-2">Get 3 free listings — no card needed</p>
         </div>
         <div className="card space-y-4">
           {done ? (
             <div className="text-center py-4">
               <p className="text-green-400 font-semibold">Check your email! ✓</p>
-              <p className="text-gray-400 text-sm mt-2">Click the confirmation link to activate your account and get 5 free credits.</p>
+              <p className="text-gray-400 text-sm mt-2">Click the confirmation link to activate your account and get your 3 free credits.</p>
             </div>
           ) : (
             <>

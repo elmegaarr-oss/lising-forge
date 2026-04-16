@@ -42,12 +42,24 @@ export async function POST(request: Request) {
     status: 'pending'
   })
 
+  // Guard: missing env vars will cause silent failures
+  if (!process.env.NOWPAYMENTS_API_KEY) {
+    console.error('[payments] NOWPAYMENTS_API_KEY is not set')
+    return NextResponse.json({ error: 'Payment provider not configured.' }, { status: 503 })
+  }
+  if (!process.env.NEXT_PUBLIC_SITE_URL) {
+    console.error('[payments] NEXT_PUBLIC_SITE_URL is not set')
+    return NextResponse.json({ error: 'Payment provider not configured.' }, { status: 503 })
+  }
+
   try {
     const payment = await createPayment(packageId, user.id, orderId)
-    return NextResponse.json({ payment_url: payment.invoice_url ?? payment.pay_address, payment_id: payment.payment_id })
+    const url = payment.invoice_url ?? payment.pay_address
+    console.log('[payments] created payment_id:', payment.payment_id, 'url:', url)
+    return NextResponse.json({ payment_url: url, payment_id: payment.payment_id })
   } catch (e: any) {
     await admin.from('payments').delete().eq('id', orderId)
-    console.error('NOWPayments create failed:', e.message)
+    console.error('[payments] create failed:', e.message)
     return NextResponse.json({ error: 'Failed to create payment. Please try again.' }, { status: 500 })
   }
 }

@@ -10,19 +10,22 @@ export default async function GeneratePage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const { data: profile } = await admin
-    .from('profiles').select('credits').eq('id', user.id).single()
+  const [{ data: profile }, { count: paymentCount }] = await Promise.all([
+    admin.from('profiles').select('credits').eq('id', user.id).single(),
+    admin.from('payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('status', 'completed'),
+  ])
+
+  const isPaidUser = (paymentCount ?? 0) > 0
 
   return (
     <>
       <Navbar credits={profile?.credits ?? 0} />
       <main className="max-w-3xl mx-auto px-4 py-10 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Generate Listing</h1>
-          <p className="text-gray-400 mt-1">Fill in product details and get an optimized listing with title variants instantly.</p>
-        </div>
         <div className="card">
-          <GenerateClient initialCredits={profile?.credits ?? 0} />
+          <GenerateClient initialCredits={profile?.credits ?? 0} isPaidUser={isPaidUser} />
         </div>
         <AiDisclaimer />
       </main>

@@ -2,15 +2,27 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Zap } from 'lucide-react'
+import { Zap, ChevronDown } from 'lucide-react'
+import { useI18n } from '@/lib/i18n/context'
+import { LOCALES, LOCALE_LABELS } from '@/lib/i18n/translations'
+import { useState, useRef, useEffect } from 'react'
 
-interface NavbarProps {
-  credits?: number
-}
+interface NavbarProps { credits?: number }
 
 export default function Navbar({ credits }: NavbarProps) {
-  const router = useRouter()
+  const router   = useRouter()
   const supabase = createClient()
+  const { t, locale, setLocale } = useI18n()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
 
   const signOut = async () => {
     await supabase.auth.signOut()
@@ -20,22 +32,48 @@ export default function Navbar({ credits }: NavbarProps) {
 
   return (
     <nav className="border-b border-gray-800 bg-gray-950/80 backdrop-blur sticky top-0 z-50">
-      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2 font-bold text-lg text-white">
+      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <Link href="/" className="flex items-center gap-2 font-bold text-lg text-white shrink-0">
           <Zap className="text-brand" size={20} />
           ListingForge
         </Link>
-        <div className="flex items-center gap-4">
+
+        <div className="flex items-center gap-3">
+          {/* Language selector */}
+          <div ref={ref} className="relative">
+            <button
+              onClick={() => setOpen(o => !o)}
+              className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <span>{LOCALE_LABELS[locale]}</span>
+              <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+              <div className="absolute right-0 top-full mt-1 w-40 bg-gray-900 border border-gray-700 rounded-xl shadow-xl overflow-hidden z-50">
+                {LOCALES.map(l => (
+                  <button key={l} onClick={() => { setLocale(l); setOpen(false) }}
+                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-gray-800 ${
+                      l === locale ? 'text-brand font-medium' : 'text-gray-300'
+                    }`}>
+                    {LOCALE_LABELS[l]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {credits !== undefined && (
-            <span className="text-sm text-gray-400">
-              <span className="text-brand font-bold">{credits}</span> credits
+            <span className="text-sm text-gray-400 hidden sm:block">
+              <span className="text-brand font-bold">{credits}</span> {t('nav.credits')}
             </span>
           )}
+
           <Link href="/generate" className="btn-primary text-sm py-2">
-            Generate
+            {t('nav.generate')}
           </Link>
-          <button onClick={signOut} className="text-sm text-gray-500 hover:text-gray-300 transition-colors">
-            Sign out
+
+          <button onClick={signOut}
+            className="text-sm text-gray-500 hover:text-gray-300 transition-colors hidden sm:block">
+            {t('nav.signout')}
           </button>
         </div>
       </div>

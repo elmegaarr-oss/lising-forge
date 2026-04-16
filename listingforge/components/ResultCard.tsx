@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { Copy, Check, ChevronRight, Tag } from 'lucide-react'
+import { useI18n } from '@/lib/i18n/context'
 
 function useCopy(text: string) {
   const [copied, setCopied] = useState(false)
@@ -27,9 +28,11 @@ function CopyBtn({ text, size = 14 }: { text: string; size?: number }) {
 
 /** Title + its variants as selectable tabs */
 function TitleSection({ title, variants }: { title: string; variants?: string[] }) {
+  const { t } = useI18n()
   const all = [title, ...(variants ?? [])]
   const [selected, setSelected] = useState(0)
   const { copied, copy } = useCopy(all[selected])
+  const optionLabels = [t('result.optionA'), t('result.optionB'), t('result.optionC')]
 
   return (
     <div className="space-y-3">
@@ -42,7 +45,6 @@ function TitleSection({ title, variants }: { title: string; variants?: string[] 
         </button>
       </div>
 
-      {/* Variant tabs */}
       {all.length > 1 && (
         <div className="flex gap-1.5 flex-wrap">
           {all.map((_, i) => (
@@ -52,10 +54,10 @@ function TitleSection({ title, variants }: { title: string; variants?: string[] 
                   ? 'border-brand bg-brand/10 text-brand'
                   : 'border-gray-700 text-gray-500 hover:border-gray-600 hover:text-gray-300'
               }`}>
-              {i === 0 ? 'Option A' : i === 1 ? 'Option B' : 'Option C'}
+              {optionLabels[i] ?? `Option ${String.fromCharCode(65 + i)}`}
             </button>
           ))}
-          <span className="text-xs text-gray-600 self-center ml-1">— click to switch</span>
+          <span className="text-xs text-gray-600 self-center ml-1">{t('result.switch')}</span>
         </div>
       )}
 
@@ -109,7 +111,7 @@ function TagsSection({ title, items }: { title: string; items: string[] }) {
   )
 }
 
-/** Key-value table (eBay specifics, WB characteristics) */
+/** Key-value table */
 function TableSection({ title, data }: { title: string; data: Record<string, string> }) {
   const text = Object.entries(data).map(([k, v]) => `${k}: ${v}`).join('\n')
   return (
@@ -155,6 +157,8 @@ interface Props {
 const TAG_FIELDS = new Set(['tags', 'keywords', 'search_terms', 'materials'])
 
 export default function ResultCard({ result, platform: _ }: Props) {
+  const { t } = useI18n()
+
   const copyAll = () => {
     const lines = Object.entries(result)
       .filter(([k]) => k !== 'title_variants')
@@ -172,18 +176,16 @@ export default function ResultCard({ result, platform: _ }: Props) {
   return (
     <div className="card space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-white">Generated Listing</h2>
+        <h2 className="font-semibold text-white">{t('result.title')}</h2>
         <button onClick={copyAll} className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">
-          <Copy size={13} /> Copy All
+          <Copy size={13} /> {t('result.copyall')}
         </button>
       </div>
 
-      {/* Title with variants always first */}
       {title && (
         <TitleSection title={title} variants={title_variants} />
       )}
 
-      {/* Rest of the fields */}
       {Object.entries(rest).map(([key, value]) => {
         if (Array.isArray(value)) {
           if (TAG_FIELDS.has(key)) return <TagsSection key={key} title={key} items={value as string[]} />

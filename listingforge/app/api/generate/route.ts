@@ -2,7 +2,7 @@ export const maxDuration = 120
 
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { generateListing, generateListingFromImage } from '@/lib/openai'
-import { checkRateLimit } from '@/lib/ratelimit'
+import { checkRateLimit, retryAfterSeconds } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 
 const VALID_PLATFORMS   = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
@@ -22,7 +22,6 @@ const PLATFORM_NAMES: Record<string, string> = {
   ebay: 'eBay', wildberries: 'Wildberries', general: 'marketplace',
 }
 
-/** Staged status messages per phase */
 const STAGES_TEXT = (platform: string) => [
   { delay: 0,   msg: 'Connecting to ListingForge AI...' },
   { delay: 600, msg: 'Analyzing product data...' },
@@ -62,41 +61,61 @@ function sseEvent(data: object): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`)
 }
 
+function rateLimitResponse(message: string, retryAfter: number) {
+  return NextResponse.json({ error: message, retry_after: retryAfter }, { status: 429 })
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!checkRateLimit(`gen:${user.id}`, 30, 60 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Rate limit exceeded (30/hour).' }, { status: 429 })
-  }
-
   const admin = createAdminClient()
 
+  // Fetch user profile + paid status in parallel
   const [{ data: profile }, { count: paidCount }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('payments')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id).eq('status', 'paid'),
+      .eq('user_id', user.id).eq('status', 'completed'),
   ])
 
   const isPaidUser = (paidCount ?? 0) > 0
-  if (!isPaidUser) {
-    if (!checkRateLimit(`gen:daily:${user.id}`, 1, 24 * 60 * 60 * 1000)) {
-      return NextResponse.json({
-        error: 'Free users can generate once per day. Purchase credits to remove this limit.',
-      }, { status: 429 })
-    }
+
+  // ── Rate limits ──────────────────────────────────────────────
+  // 1. Hard cooldown — 10 seconds between any generation (all users, anti-DDoS)
+  if (!checkRateLimit(`gen:cooldown:${user.id}`, 1, 10 * 1000)) {
+    const wait = retryAfterSeconds(`gen:cooldown:${user.id}`, 10 * 1000)
+    return rateLimitResponse(`Please wait ${wait}s before generating again.`, wait)
   }
+
+  // 2. Trial users: max 1 per minute
+  if (!isPaidUser && !checkRateLimit(`gen:minute:${user.id}`, 1, 60 * 1000)) {
+    const wait = retryAfterSeconds(`gen:minute:${user.id}`, 60 * 1000)
+    return rateLimitResponse(`Trial limit: 1 generation per minute. Wait ${wait}s.`, wait)
+  }
+
+  // 3. Paid users: max 60 per hour (anti-abuse)
+  if (isPaidUser && !checkRateLimit(`gen:hour:${user.id}`, 60, 60 * 60 * 1000)) {
+    return rateLimitResponse('Hourly limit reached (60/hour). Please wait.', 300)
+  }
+  // ─────────────────────────────────────────────────────────────
 
   let body: any
   try { body = await request.json() }
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
 
   const { platform, language, imageBase64, imageMediaType } = body
-  const input      = sanitizeInput(body.input ?? {})
+  const input       = sanitizeInput(body.input ?? {})
   const isImageMode = Boolean(imageBase64)
   const creditCost  = isImageMode ? 2 : 1
+
+  // Trial users cannot use photo mode
+  if (!isPaidUser && isImageMode) {
+    return NextResponse.json({
+      error: 'Photo mode is available for paid users only. Purchase credits to unlock it.',
+    }, { status: 403 })
+  }
 
   if (!profile || profile.credits < creditCost) {
     return NextResponse.json({ error: 'No credits', required: creditCost }, { status: 402 })
@@ -132,7 +151,6 @@ export async function POST(request: Request) {
         try { controller.enqueue(sseEvent(data)) } catch {}
       }
 
-      // Run staged status messages concurrently with AI call
       const stages = isImageMode ? STAGES_IMAGE(platform) : STAGES_TEXT(platform)
 
       const runStages = async () => {
@@ -143,7 +161,6 @@ export async function POST(request: Request) {
       }
 
       try {
-        // Fire stage messages and AI call in parallel
         const [output] = await Promise.all([
           isImageMode
             ? generateListingFromImage(platform, language, imageBase64, imageMediaType, input)
@@ -165,7 +182,7 @@ export async function POST(request: Request) {
           }),
         ])
 
-        enqueue({ type: 'result', output, credits_left: profile.credits - creditCost })
+        enqueue({ type: 'result', output, credits_left: profile.credits - creditCost, is_paid: isPaidUser })
       } catch (e: any) {
         enqueue({ type: 'error', error: e.message })
       } finally {

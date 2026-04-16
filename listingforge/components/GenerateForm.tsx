@@ -1,13 +1,7 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type } from 'lucide-react'
-
-function loadPref(key: string, fallback: string): string {
-  try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
-}
-function savePref(key: string, value: string) {
-  try { localStorage.setItem(key, value) } catch {}
-}
+import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type, Lock } from 'lucide-react'
+import { useI18n } from '@/lib/i18n/context'
 
 const PLATFORMS = [
   { id: 'amazon',      label: 'Amazon' },
@@ -27,28 +21,40 @@ const LANGUAGES = [
   { id: 'Japanese', label: 'Japanese' },
   { id: 'Arabic',   label: 'Arabic' },
 ]
-const TONES = [
-  { id: 'professional', label: 'Professional' },
-  { id: 'casual',       label: 'Casual' },
-  { id: 'luxury',       label: 'Luxury' },
-  { id: 'playful',      label: 'Playful' },
-]
-const CONDITIONS = [
-  { id: '',             label: '— not specified —' },
-  { id: 'new',          label: 'New' },
-  { id: 'like new',     label: 'Like New' },
-  { id: 'refurbished',  label: 'Refurbished' },
-  { id: 'used',         label: 'Used' },
-  { id: 'for parts',    label: 'For Parts' },
-]
+
+function loadPref(key: string, fallback: string): string {
+  try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
+}
+function savePref(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch {}
+}
 
 interface Props {
   onResult: (data: any, creditsLeft: number) => void
   onNoCredits: () => void
   onPlatformChange?: (platform: string) => void
+  onRateLimit?: (msg: string, retryAfter: number) => void
+  isPaidUser?: boolean
 }
 
-export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }: Props) {
+export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, onRateLimit, isPaidUser = false }: Props) {
+  const { t } = useI18n()
+
+  const TONES = [
+    { id: 'professional', label: t('form.tone.professional') },
+    { id: 'casual',       label: t('form.tone.casual') },
+    { id: 'luxury',       label: t('form.tone.luxury') },
+    { id: 'playful',      label: t('form.tone.playful') },
+  ]
+  const CONDITIONS = [
+    { id: '',            label: t('form.condition.none') },
+    { id: 'new',         label: t('form.condition.new') },
+    { id: 'like new',    label: t('form.condition.likenew') },
+    { id: 'refurbished', label: t('form.condition.refurb') },
+    { id: 'used',        label: t('form.condition.used') },
+    { id: 'for parts',   label: t('form.condition.parts') },
+  ]
+
   const [mode, setMode]         = useState<'text' | 'image'>('text')
   const [platform, setPlatform] = useState(() => loadPref('lf_platform', 'amazon'))
   const [language, setLanguage] = useState(() => loadPref('lf_language', 'English'))
@@ -59,46 +65,36 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
   const [imagePreview, setImagePreview] = useState<string>('')
   const [dragOver, setDragOver] = useState(false)
   const [input, setInput] = useState({
-    product_name:      '',
-    brand_name:        '',
-    category:          '',
-    key_features:      '',
-    usp:               '',
-    target_audience:   '',
-    price_range:       '',
-    certifications:    '',
-    package_contents:  '',
-    product_condition: '',
-    tone:              'professional',
+    product_name: '', brand_name: '', category: '',
+    key_features: '', usp: '', target_audience: '',
+    price_range: '', certifications: '', package_contents: '',
+    product_condition: '', tone: 'professional',
   })
   const abortRef  = useRef<AbortController | null>(null)
-
-  // Sync initial platform to parent
-  useEffect(() => { onPlatformChange?.(platform) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const fileInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => { onPlatformChange?.(platform) }, []) // eslint-disable-line
 
   const set = (k: string) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setInput(prev => ({ ...prev, [k]: e.target.value }))
 
   const handleImage = useCallback((file: File) => {
-    if (!file.type.startsWith('image/')) { setError('Only image files are supported'); return }
-    if (file.size > 8 * 1024 * 1024) { setError('Image must be smaller than 8 MB'); return }
+    if (!file.type.startsWith('image/')) { setError(t('form.photo.onlyimage')); return }
+    if (file.size > 8 * 1024 * 1024)    { setError(t('form.photo.toolarge'));   return }
     setError('')
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
-  }, [])
+  }, [t])
 
   const onDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    setDragOver(false)
+    e.preventDefault(); setDragOver(false)
     const file = e.dataTransfer.files[0]
     if (file) handleImage(file)
   }
 
   const removeImage = () => {
-    setImageFile(null)
-    setImagePreview('')
+    setImageFile(null); setImagePreview('')
     if (fileInput.current) fileInput.current.value = ''
   }
 
@@ -117,18 +113,13 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (mode === 'image' && !imageFile) { setError('Please upload a product photo'); return }
-
-    setLoading(true)
-    setError('')
-    setProgressMsg(mode === 'image' ? 'Preparing image...' : 'Connecting...')
+    if (mode === 'image' && !imageFile) { setError(t('form.photo.drop')); return }
+    setLoading(true); setError(''); setProgressMsg('Connecting...')
 
     const abort = new AbortController()
     abortRef.current = abort
-
     try {
       let body: any = { platform, language, input }
-
       if (mode === 'image' && imageFile) {
         const { base64, mediaType } = await toBase64(imageFile)
         body = { platform, language, input, imageBase64: base64, imageMediaType: mediaType }
@@ -141,30 +132,34 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
         signal: abort.signal,
       })
 
-      if (!res.ok || res.headers.get('Content-Type')?.includes('application/json')) {
-        if (res.status === 402) { onNoCredits(); return }
+      // Rate limit
+      if (res.status === 429) {
         const data = await res.json()
+        const retryAfter = data.retry_after ?? 60
+        onRateLimit?.(data.error ?? t('err.ratelimit.cooldown'), retryAfter)
+        return
+      }
+      if (res.status === 402) { onNoCredits(); return }
+      if (res.status === 403) { setError(t('err.photopaid')); return }
+      if (!res.ok || res.headers.get('Content-Type')?.includes('application/json')) {
+        const data = await res.json().catch(() => ({}))
         throw new Error(data.error || `HTTP ${res.status}`)
       }
 
-      const reader = res.body!.getReader()
+      const reader  = res.body!.getReader()
       const decoder = new TextDecoder()
-      let buffer = ''
-
+      let buffer    = ''
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
+        const lines = buffer.split('\n'); buffer = lines.pop() ?? ''
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue
           let event: any
           try { event = JSON.parse(line.slice(6)) } catch { continue }
           if (event.type === 'status' || event.type === 'heartbeat') {
-            setProgressMsg(event.message ?? 'Processing...')
-          } else if (event.type === 'progress') {
-            setProgressMsg(`Generating... (${event.tokens} tokens)`)
+            setProgressMsg(event.message ?? t('form.generating'))
           } else if (event.type === 'result') {
             onResult(event.output, event.credits_left)
             return
@@ -175,50 +170,59 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
       }
     } catch (err: any) {
       if (err.name === 'AbortError') return
-      setError(err.message || 'Unknown error')
+      setError(err.message || t('err.unknown'))
     } finally {
-      setLoading(false)
-      setProgressMsg('')
-      abortRef.current = null
+      setLoading(false); setProgressMsg(''); abortRef.current = null
     }
   }
 
-  const creditCost = mode === 'image' ? 2 : 1
+  const creditCost   = mode === 'image' ? 2 : 1
+  const photoLocked  = mode === 'image' && !isPaidUser
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
 
       {/* Mode toggle */}
       <div className="flex rounded-lg border border-gray-700 p-1 gap-1">
-        {([['text', Type, 'By Description', '1 credit'], ['image', ImageIcon, 'By Photo', '2 credits']] as const).map(
-          ([m, Icon, label, cost]) => (
-            <button key={m} type="button" onClick={() => { setMode(m as any); setError('') }}
+        {(['text', 'image'] as const).map(m => {
+          const isImage  = m === 'image'
+          const locked   = isImage && !isPaidUser
+          const label    = isImage ? t('form.mode.image') : t('form.mode.text')
+          const cost     = isImage ? t('form.mode.image.cost') : t('form.mode.text.cost')
+          return (
+            <button key={m} type="button"
+              onClick={() => { if (locked) return; setMode(m); setError('') }}
+              title={locked ? t('form.trial.locked') : undefined}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
-                mode === m
-                  ? 'bg-brand text-white'
-                  : 'text-gray-400 hover:text-gray-200'
+                mode === m ? 'bg-brand text-white' : locked ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-gray-200'
               }`}>
-              <Icon size={15} />
+              {locked ? <Lock size={13} /> : isImage ? <ImageIcon size={15} /> : <Type size={15} />}
               {label}
               <span className={`text-xs px-1.5 py-0.5 rounded ${mode === m ? 'bg-white/20' : 'bg-gray-700'}`}>
-                {cost}
+                {locked ? '🔒' : cost}
               </span>
             </button>
           )
-        )}
+        })}
       </div>
+
+      {/* Photo locked notice */}
+      {photoLocked && (
+        <div className="flex items-center gap-2 text-sm text-yellow-400 bg-yellow-900/10 border border-yellow-600/30 rounded-lg px-3 py-2">
+          <Lock size={13} />
+          {t('form.trial.locked')}
+        </div>
+      )}
 
       {/* Platform */}
       <div>
-        <label className="label">Platform</label>
+        <label className="label">{t('form.platform')}</label>
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {PLATFORMS.map(p => (
             <button key={p.id} type="button"
               onClick={() => { setPlatform(p.id); savePref('lf_platform', p.id); onPlatformChange?.(p.id) }}
               className={`py-2 px-3 rounded-lg text-sm font-medium border transition-colors ${
-                platform === p.id
-                  ? 'border-brand bg-brand/10 text-brand'
-                  : 'border-gray-700 text-gray-400 hover:border-gray-600'
+                platform === p.id ? 'border-brand bg-brand/10 text-brand' : 'border-gray-700 text-gray-400 hover:border-gray-600'
               }`}>
               {p.label}
             </button>
@@ -229,21 +233,23 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
       {/* Language + Tone */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="label">Output Language</label>
-          <select value={language} onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }} className="input">
+          <label className="label">{t('form.language')}</label>
+          <select value={language}
+            onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }}
+            className="input">
             {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
         </div>
         <div>
-          <label className="label">Tone</label>
+          <label className="label">{t('form.tone')}</label>
           <select value={input.tone} onChange={set('tone')} className="input">
-            {TONES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {TONES.map(t2 => <option key={t2.id} value={t2.id}>{t2.label}</option>)}
           </select>
         </div>
       </div>
 
       {/* IMAGE MODE */}
-      {mode === 'image' && (
+      {mode === 'image' && !photoLocked && (
         <div className="space-y-4">
           {!imagePreview ? (
             <div
@@ -256,8 +262,8 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
               }`}>
               <Upload size={32} className="text-gray-500" />
               <div className="text-center">
-                <p className="text-sm text-gray-300 font-medium">Drop product photo here</p>
-                <p className="text-xs text-gray-500 mt-1">JPEG, PNG, WEBP — max 8 MB</p>
+                <p className="text-sm text-gray-300 font-medium">{t('form.photo.drop')}</p>
+                <p className="text-xs text-gray-500 mt-1">{t('form.photo.hint')}</p>
               </div>
               <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp"
                 className="hidden" onChange={e => e.target.files?.[0] && handleImage(e.target.files[0])} />
@@ -271,26 +277,24 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
               </button>
             </div>
           )}
-
-          {/* Optional fields for image mode */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="label">Brand Name <span className="text-gray-500 text-xs">(optional)</span></label>
-              <input className="input" placeholder="e.g. SoundMax" value={input.brand_name} onChange={set('brand_name')} />
+              <label className="label">{t('form.brand_name')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
+              <input className="input" value={input.brand_name} onChange={set('brand_name')} />
             </div>
             <div>
-              <label className="label">Product Condition <span className="text-gray-500 text-xs">(optional)</span></label>
+              <label className="label">{t('form.product_condition')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
               <select className="input" value={input.product_condition} onChange={set('product_condition')}>
                 {CONDITIONS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
             </div>
             <div>
-              <label className="label">Extra Notes <span className="text-gray-500 text-xs">(optional)</span></label>
-              <input className="input" placeholder="e.g. handmade, limited edition" value={input.usp} onChange={set('usp')} />
+              <label className="label">{t('form.usp')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
+              <input className="input" value={input.usp} onChange={set('usp')} />
             </div>
             <div>
-              <label className="label">Certifications <span className="text-gray-500 text-xs">(optional)</span></label>
-              <input className="input" placeholder="e.g. CE, RoHS, FDA approved" value={input.certifications} onChange={set('certifications')} />
+              <label className="label">{t('form.certifications')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
+              <input className="input" value={input.certifications} onChange={set('certifications')} />
             </div>
           </div>
         </div>
@@ -300,70 +304,50 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
       {mode === 'text' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="label">Product Name *</label>
-            <input required className="input" placeholder="e.g. Wireless Bluetooth Earbuds"
-              value={input.product_name} onChange={set('product_name')} />
+            <label className="label">{t('form.product_name')} *</label>
+            <input required className="input" value={input.product_name} onChange={set('product_name')} />
           </div>
           <div>
-            <label className="label">Brand Name</label>
-            <input className="input" placeholder="e.g. SoundMax"
-              value={input.brand_name} onChange={set('brand_name')} />
+            <label className="label">{t('form.brand_name')}</label>
+            <input className="input" value={input.brand_name} onChange={set('brand_name')} />
           </div>
           <div>
-            <label className="label">Category *</label>
-            <input required className="input" placeholder="e.g. Electronics / Audio"
-              value={input.category} onChange={set('category')} />
+            <label className="label">{t('form.category')} *</label>
+            <input required className="input" value={input.category} onChange={set('category')} />
           </div>
           <div>
-            <label className="label">Price Range</label>
-            <input className="input" placeholder="e.g. $49-79 (mid-range)"
-              value={input.price_range} onChange={set('price_range')} />
+            <label className="label">{t('form.price_range')}</label>
+            <input className="input" value={input.price_range} onChange={set('price_range')} />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">Key Features *</label>
-            <textarea required rows={3} className="input resize-none"
-              placeholder="e.g. Active noise cancellation, 30h battery, IPX5 waterproof, quick charge"
-              value={input.key_features} onChange={set('key_features')} />
+            <label className="label">{t('form.key_features')} *</label>
+            <textarea required rows={3} className="input resize-none" value={input.key_features} onChange={set('key_features')} />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">
-              Unique Selling Point
-              <span className="ml-1 text-xs text-gray-500">(what makes it stand out)</span>
-            </label>
-            <input className="input" placeholder="e.g. Only earbuds with 40h battery + multipoint for 3 devices"
-              value={input.usp} onChange={set('usp')} />
+            <label className="label">{t('form.usp')}</label>
+            <input className="input" value={input.usp} onChange={set('usp')} />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">Target Audience</label>
-            <input className="input" placeholder="e.g. Remote workers, gym-goers aged 25-40"
-              value={input.target_audience} onChange={set('target_audience')} />
+            <label className="label">{t('form.target_audience')}</label>
+            <input className="input" value={input.target_audience} onChange={set('target_audience')} />
           </div>
           <div>
-            <label className="label">Product Condition</label>
+            <label className="label">{t('form.product_condition')}</label>
             <select className="input" value={input.product_condition} onChange={set('product_condition')}>
               {CONDITIONS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </div>
           <div>
-            <label className="label">
-              Certifications
-              <span className="ml-1 text-xs text-gray-500">(optional)</span>
-            </label>
-            <input className="input" placeholder="e.g. CE, RoHS, FDA approved"
-              value={input.certifications} onChange={set('certifications')} />
+            <label className="label">{t('form.certifications')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
+            <input className="input" value={input.certifications} onChange={set('certifications')} />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">
-              Package Contents
-              <span className="ml-1 text-xs text-gray-500">(optional)</span>
-            </label>
-            <input className="input" placeholder="e.g. 1x earbuds, 1x charging case, 3x ear tips, USB-C cable"
-              value={input.package_contents} onChange={set('package_contents')} />
+            <label className="label">{t('form.package_contents')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
+            <input className="input" value={input.package_contents} onChange={set('package_contents')} />
           </div>
         </div>
       )}
 
-      {/* Error */}
       {error && (
         <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <AlertCircle size={16} className="mt-0.5 shrink-0" />
@@ -371,7 +355,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
         </div>
       )}
 
-      {/* Submit */}
       {loading ? (
         <div className="space-y-3">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-800">
@@ -380,19 +363,20 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange }
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-sm text-gray-400">
               <Loader2 size={14} className="animate-spin" />
-              {progressMsg || 'Processing...'}
+              {progressMsg || t('form.generating')}
             </span>
             <button type="button"
               onClick={() => { abortRef.current?.abort(); setLoading(false); setProgressMsg('') }}
               className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
-              Cancel
+              {t('form.cancel')}
             </button>
           </div>
         </div>
       ) : (
-        <button type="submit" className="btn-primary w-full flex items-center justify-center gap-2 py-3">
+        <button type="submit" disabled={photoLocked}
+          className="btn-primary w-full flex items-center justify-center gap-2 py-3 disabled:opacity-40">
           <Sparkles size={18} />
-          Generate Listing ({creditCost} credit{creditCost > 1 ? 's' : ''})
+          {t('form.submit')} ({creditCost} {creditCost === 1 ? t('form.mode.text.cost') : t('form.mode.image.cost')})
         </button>
       )}
     </form>

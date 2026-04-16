@@ -1,5 +1,5 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { createDirectPayment, CREDIT_PACKAGES } from '@/lib/nowpayments'
+import { createPayment, CREDIT_PACKAGES } from '@/lib/cryptomus'
 import { checkRateLimit } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
@@ -9,12 +9,12 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!checkRateLimit(`np_create:${user.id}`, 5, 10 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Too many requests. Please wait before trying again.' }, { status: 429 })
+  if (!checkRateLimit(`cm_create:${user.id}`, 5, 10 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Too many requests. Please wait a moment.' }, { status: 429 })
   }
 
-  if (!process.env.NOWPAYMENTS_API_KEY) {
-    console.error('[payments] NOWPAYMENTS_API_KEY is not set')
+  if (!process.env.CRYPTOMUS_MERCHANT_ID || !process.env.CRYPTOMUS_PAYMENT_API_KEY) {
+    console.error('[payments] Cryptomus env vars not set')
     return NextResponse.json({ error: 'Payment provider not configured.' }, { status: 503 })
   }
 
@@ -33,7 +33,6 @@ export async function POST(request: Request) {
   const orderId = randomUUID()
   const admin   = createAdminClient()
 
-  // Save pending payment to DB first
   await admin.from('payments').insert({
     id:         orderId,
     user_id:    user.id,
@@ -41,42 +40,22 @@ export async function POST(request: Request) {
     amount_usd: pkg.price,
     package_id: packageId,
     status:     'pending',
+    provider:   'cryptomus',
   })
 
   try {
-    const payment = await createDirectPayment(packageId, user.id, orderId)
+    const payment = await createPayment(packageId, orderId)
 
-    console.log('[payments] created', {
-      order_id:       orderId,
-      nowpayments_id: payment.payment_id,
-      pay_address:    payment.pay_address,
-      pay_amount:     payment.pay_amount,
-      expires:        payment.expiration_estimate_date,
-    })
+    await admin.from('payments')
+      .update({ cryptomus_uuid: payment.uuid })
+      .eq('id', orderId)
 
-    // Store NowPayments data on the pending payment row
-    await admin.from('payments').update({
-      nowpayments_id: String(payment.payment_id),
-      pay_address:    payment.pay_address,
-      pay_amount:     payment.pay_amount,
-      pay_currency:   payment.pay_currency ?? 'usdttrc20',
-      expires_at:     payment.expiration_estimate_date ?? null,
-    }).eq('id', orderId)
+    console.log('[payments] created', { order_id: orderId, uuid: payment.uuid, url: payment.url })
 
-    return NextResponse.json({
-      order_id:    orderId,
-      payment_id:  payment.payment_id,
-      pay_address: payment.pay_address,
-      pay_amount:  payment.pay_amount,
-      pay_currency: payment.pay_currency ?? 'usdttrc20',
-      expires_at:  payment.expiration_estimate_date ?? null,
-      credits:     pkg.credits,
-      price_usd:   pkg.price,
-      label:       pkg.label,
-    })
+    return NextResponse.json({ checkout_url: payment.url })
   } catch (e: any) {
     await admin.from('payments').delete().eq('id', orderId)
-    console.error('[payments] create failed:', e.message)
+    console.error('[payments] Cryptomus create failed:', e.message)
     return NextResponse.json({ error: 'Failed to create payment. Please try again.' }, { status: 500 })
   }
 }

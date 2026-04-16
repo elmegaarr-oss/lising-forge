@@ -1,20 +1,29 @@
 import { createAdminClient } from '@/lib/supabase/server'
-import { verifyIpnSignature } from '@/lib/nowpayments'
+import { verifyWebhookSignature, PAID_STATUSES } from '@/lib/cryptomus'
 import { NextResponse } from 'next/server'
 
 export async function POST(request: Request) {
-  const rawBody = await request.text()
-  const sig = request.headers.get('x-nowpayments-sig') || ''
+  let data: any
+  try {
+    data = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
 
-  if (!verifyIpnSignature(rawBody, sig)) {
+  if (!verifyWebhookSignature(data)) {
+    console.error('[webhook] Invalid Cryptomus signature')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  const data = JSON.parse(rawBody)
-  const { order_id, payment_status } = data
+  const { status, order_id } = data
 
-  if (payment_status !== 'finished' && payment_status !== 'confirmed') {
+  // Only process successful payments
+  if (!PAID_STATUSES.has(status)) {
     return NextResponse.json({ ok: true })
+  }
+
+  if (!order_id) {
+    return NextResponse.json({ error: 'Missing order_id' }, { status: 400 })
   }
 
   const admin = createAdminClient()
@@ -25,11 +34,11 @@ export async function POST(request: Request) {
     .eq('id', order_id)
     .single()
 
+  // Idempotency — skip if already credited
   if (!payment || payment.status === 'completed') {
-    return NextResponse.json({ ok: true }) // idempotent
+    return NextResponse.json({ ok: true })
   }
 
-  // add credits + mark payment done (parallel)
   const { data: profile } = await admin
     .from('profiles')
     .select('credits')
@@ -42,8 +51,9 @@ export async function POST(request: Request) {
       .eq('id', payment.user_id),
     admin.from('payments')
       .update({ status: 'completed' })
-      .eq('id', order_id)
+      .eq('id', order_id),
   ])
 
+  console.log('[webhook] Cryptomus: credited', { order_id, credits: payment.credits })
   return NextResponse.json({ ok: true })
 }

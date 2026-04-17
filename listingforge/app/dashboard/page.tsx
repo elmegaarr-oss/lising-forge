@@ -3,21 +3,16 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
-import { CREDIT_PACKAGES } from '@/lib/nowpayments'
+import { CREDIT_PACKS, MONTHLY_PLANS } from '@/lib/nowpayments'
 import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon, ExternalLink } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 import PaymentStatus from './PaymentStatus'
 
-/** Get a human-readable title from a generation record regardless of mode */
 function getGenerationTitle(g: any): string {
   const input = (g.input ?? {}) as Record<string, string>
-  // text mode
   if (input.product_name?.trim()) return input.product_name.trim()
-  // image mode with brand
   if (input.brand_name?.trim()) return `${input.brand_name.trim()} (photo)`
-  // image mode with notes
   if (input.usp?.trim()) return `${input.usp.slice(0, 40).trim()}... (photo)`
-  // fallback
   return g.mode === 'image' ? 'Photo listing' : 'Untitled listing'
 }
 
@@ -41,12 +36,11 @@ export default async function DashboardPage() {
       <Navbar credits={profile?.credits ?? 0} />
       <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
 
-        {/* Payment status banner (success / cancelled / pending from query params) */}
         <Suspense fallback={null}>
           <PaymentStatus />
         </Suspense>
 
-        {/* Card payments temporarily unavailable banner */}
+        {/* Card payments unavailable banner */}
         <div className="flex items-start gap-3 rounded-xl border border-yellow-600/40 bg-yellow-900/15 px-4 py-3 text-sm text-yellow-300">
           <CreditCard size={16} className="mt-0.5 shrink-0 opacity-80" />
           <span>
@@ -83,7 +77,7 @@ export default async function DashboardPage() {
           <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
             <ShoppingCart size={18} className="text-brand" /> Buy Credits
           </h2>
-          <BuyCredits packages={CREDIT_PACKAGES} />
+          <BuyCredits packs={CREDIT_PACKS} plans={MONTHLY_PLANS} />
         </div>
 
         {/* History */}

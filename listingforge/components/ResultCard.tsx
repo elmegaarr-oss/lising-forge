@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Copy, Check, ChevronRight, Tag } from 'lucide-react'
+import { Copy, Check, ChevronRight, Tag, Image as ImageIcon, Loader2, Download, X } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
 function useCopy(text: string) {
@@ -149,6 +149,88 @@ function TextSection({ title, value }: { title: string; value: string }) {
   )
 }
 
+/** DALL-E 3 image generation panel */
+function GenerateImagePanel({ title, description }: { title: string; description?: string }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  const generate = async () => {
+    setState('loading')
+    setError('')
+    try {
+      const res = await fetch('/api/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setError(data.error ?? 'Generation failed'); setState('error'); return }
+      setImageUrl(data.imageUrl)
+      setState('done')
+    } catch {
+      setError('Network error. Please try again.')
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+          <ImageIcon size={11} /> Product Image (DALL-E 3)
+        </h3>
+        {state !== 'loading' && (
+          <button
+            onClick={generate}
+            className="text-xs px-3 py-1.5 rounded-lg border border-gray-700 text-gray-400 hover:border-brand hover:text-brand transition-colors flex items-center gap-1.5">
+            {state === 'done' ? (
+              <><ImageIcon size={12} /> Regenerate</>
+            ) : (
+              <><ImageIcon size={12} /> Generate Image</>
+            )}
+          </button>
+        )}
+      </div>
+
+      {state === 'idle' && (
+        <p className="text-xs text-gray-600 bg-gray-800/30 rounded-lg px-4 py-3 border border-gray-800">
+          Generate a professional product photo with DALL-E 3 based on your listing content.
+        </p>
+      )}
+
+      {state === 'loading' && (
+        <div className="flex items-center gap-3 bg-gray-800/30 rounded-lg px-4 py-6 border border-gray-800 justify-center">
+          <Loader2 size={18} className="animate-spin text-brand" />
+          <span className="text-sm text-gray-400">Generating image, please wait…</span>
+        </div>
+      )}
+
+      {state === 'error' && (
+        <div className="flex items-center gap-2 bg-red-900/20 border border-red-800/40 rounded-lg px-4 py-3 text-sm text-red-400">
+          <X size={14} className="shrink-0" />
+          {error}
+        </div>
+      )}
+
+      {state === 'done' && imageUrl && (
+        <div className="space-y-2">
+          <div className="relative rounded-xl overflow-hidden border border-gray-700/50">
+            <img src={imageUrl} alt={title} className="w-full object-cover rounded-xl" />
+          </div>
+          <p className="text-xs text-gray-600">
+            Image is valid for ~60 minutes.{' '}
+            <a href={imageUrl} target="_blank" rel="noopener noreferrer"
+              className="text-brand hover:underline inline-flex items-center gap-1">
+              <Download size={11} /> Open full size
+            </a>
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface Props {
   result: Record<string, any>
   platform: string
@@ -171,7 +253,10 @@ export default function ResultCard({ result, platform: _ }: Props) {
     navigator.clipboard.writeText(lines.join('\n\n'))
   }
 
-  const { title, title_variants, ...rest } = result
+  const { title, title_variants, description, short_description, ...rest } = result
+
+  // Find best description text for image generation
+  const descriptionText = description ?? short_description ?? ''
 
   return (
     <div className="card space-y-6">
@@ -184,6 +269,25 @@ export default function ResultCard({ result, platform: _ }: Props) {
 
       {title && (
         <TitleSection title={title} variants={title_variants} />
+      )}
+
+      {/* Image generation panel — shown after title */}
+      {title && (
+        <>
+          <div className="border-t border-gray-800/60" />
+          <GenerateImagePanel title={title} description={descriptionText} />
+          <div className="border-t border-gray-800/60" />
+        </>
+      )}
+
+      {/* Short description if present */}
+      {short_description && typeof short_description === 'string' && short_description.trim() && (
+        <TextSection title="short_description" value={short_description} />
+      )}
+
+      {/* Description if present */}
+      {description && typeof description === 'string' && description.trim() && (
+        <TextSection title="description" value={description} />
       )}
 
       {Object.entries(rest).map(([key, value]) => {

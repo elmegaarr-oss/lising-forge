@@ -1,88 +1,120 @@
 const TONE_GUIDE: Record<string, string> = {
-  professional: 'authoritative, precise, trust-building tone. Focus on specs, reliability, expertise.',
-  casual:       'friendly, conversational tone. Use "you", contractions, relatable language.',
-  luxury:       'premium, aspirational tone. Evoke exclusivity, craftsmanship, elevated lifestyle.',
-  playful:      'energetic, fun tone. Use vivid imagery, enthusiasm, memorable phrasing.',
+  professional: 'authoritative, precise, trust-building tone. Focus on specs, reliability, proven results.',
+  casual:       'friendly, conversational tone. Use "you", contractions, relatable everyday language.',
+  luxury:       'premium, aspirational tone. Evoke exclusivity, craftsmanship, elevated lifestyle. No price-talk, only value.',
+  playful:      'energetic, enthusiastic tone. Use vivid imagery, enthusiasm, sensory words, memorable phrasing.',
 }
+
+// Forbidden phrases that kill conversion — instruct AI to avoid these
+const FORBIDDEN_PHRASES = `
+FORBIDDEN — never use these overused, vague, trust-destroying phrases:
+- "high quality" / "premium quality" / "top quality" (replace with specific material, grade, or test result)
+- "best in class" / "industry-leading" / "state of the art" (replace with concrete proof or metric)
+- "amazing" / "incredible" / "awesome" / "fantastic" (use specific sensory or outcome language instead)
+- "perfect for" used without specificity (say WHO and WHAT situation exactly)
+- "you won't be disappointed" / "100% satisfaction" (hollow — replace with guarantee specifics)
+- "great value" / "affordable" (let the price speak; describe value in terms of outcomes)
+- Generic filler openers like "Introducing..." / "Welcome to..." / "Are you looking for..."
+`
+
+// Buyer psychology framework injected into every prompt
+const BUYER_PSYCHOLOGY = `
+BUYER PSYCHOLOGY — apply these principles:
+1. JTBD (Job-To-Be-Done): Every buyer hires a product to do a specific job in their life. Identify and name that job in your writing.
+2. Before/After contrast: Show the painful before state, then the relief/outcome the product delivers.
+3. Specificity builds trust: "Holds 15kg" beats "sturdy". "Charges in 45 min" beats "fast charging". Replace every vague adjective with a number, material, or test result.
+4. Objection pre-emption: The top 3 buyer objections for any product are quality/durability, compatibility/fit, and value. Address at least 2 of them.
+5. Social proof signals: Reference who this is designed for, and imply it's the choice of informed, discerning buyers — without being arrogant.
+6. Loss aversion: Where natural, mention what the buyer AVOIDS or SAVES (time, money, frustration, embarrassment) not just what they gain.
+`
+
+// Competitive differentiation angle
+const COMPETITIVE_ANGLE = `
+COMPETITIVE DIFFERENTIATION:
+- Write as if 10 competitors sell this exact product. Your listing must answer "why THIS one?"
+- Find the angle that makes this product the obvious choice for a specific buyer segment
+- Do NOT list features competitors also have — lead with what makes THIS product distinctly better or different
+- If no differentiator is provided, create a positioning angle from the product's strongest feature combination
+`
 
 const PLATFORMS: Record<string, { name: string; instructions: string; schema: string }> = {
   amazon: {
     name: 'Amazon',
-    instructions: `Amazon A9 algorithm ranks by keyword relevance and conversion rate.
-Title rules: front-load the highest-volume search keyword. Include Brand + Model + Key Feature + Size/Color when relevant. Max 200 chars. No ALL CAPS, no promotional language ("best", "sale").
-Bullets (exactly 5): each starts with a bold benefit keyword in ALL CAPS (2-3 words), followed by a specific, measurable proof point. Avoid vague adjectives. Include numbers where possible.
-Description: reinforce top 3 benefits, tell the product story, address common objections, include secondary long-tail keywords naturally. Mention certifications and package contents if provided.
-Search terms: backend keywords — synonyms, alternate spellings, related use cases, complementary product names. Max 250 chars space-separated, no repeats from title.
-Title variants: write 2 alternative titles testing different keyword angles (e.g., one feature-led, one use-case-led). Same 200-char limit.`,
+    instructions: `Amazon A9 algorithm ranks by keyword relevance AND conversion rate — a listing that converts 2% better ranks higher.
+Title: front-load the highest-volume search keyword. Format: Brand + Product Type + Key Feature + Size/Variant. Max 200 chars. No ALL CAPS words, no promotional language ("best", "sale", "#1").
+Bullets (exactly 5): MANDATORY structure — start each with a 2-3 word ALL CAPS benefit label, then one specific proof point with a number or measurable outcome, then briefly address an implicit objection or use case. Each bullet = 1 benefit + 1 proof + 1 reassurance. 15-25 words each.
+Description: reinforce top 3 benefits, tell the product story (not a spec list), pre-empt the #1 return reason, include secondary long-tail keywords naturally, mention certifications/package contents if provided.
+Search terms: backend keywords — synonyms, alternate spellings, misspellings, related use cases, complementary products. Max 250 chars space-separated. Zero repeats from title.
+Title variants: 2 alternatives — one feature-led, one use-case/outcome-led. Same 200-char limit.`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"bullets":["...","...","...","...","..."],"description":"...","search_terms":"..."}
-title ≤200 chars | title_variants: exactly 2 strings ≤200 chars | bullets: exactly 5 items 15-25 words each | description 350-500 words | search_terms ≤250 chars`
+title ≤200 chars | title_variants: exactly 2 strings ≤200 chars | bullets: exactly 5 items 15-25 words each | description 400-550 words | search_terms ≤250 chars`
   },
 
   shopify: {
     name: 'Shopify',
-    instructions: `Shopify product pages need to convert browsers into buyers and rank on Google.
-Title: SEO-optimized, primary keyword near the start, human-readable. Avoid keyword stuffing.
-Short description (2-3 sentences): shown above the fold — hook immediately with the key benefit or desire this product fulfills.
-Description: story-driven, benefit-led structure. Address: what it is → who it's for → why it's better → how to use it → what's in the box (if provided). Use short paragraphs. Certifications add trust.
-Meta description: for Google SERPs — include primary keyword, a specific benefit, and a CTA. Max 155 chars.
-Tags: for site search and collection filtering — cover product type, use case, audience, material, occasion, style.
-Title variants: 2 alternative SEO titles testing different angles.`,
+    instructions: `Shopify product pages must convert browsers to buyers AND rank on Google. Every word competes for attention.
+Title: SEO-optimized, primary keyword near start, sounds human. No keyword stuffing. Under 80 chars.
+Short description (2-3 sentences, shown above the fold): open with the outcome or transformation, not the feature. Hook the buyer's desire or solve their pain in the first sentence.
+Description: conversion-focused structure — (1) lead with the desired outcome or transformation, (2) main features as benefit statements with proof, (3) who it's for + ideal use case, (4) what makes it different from alternatives, (5) what's in the box, (6) trust signal (materials/certifications/guarantee). Short paragraphs, no walls of text.
+Meta description: Google SERP snippet — include primary keyword + specific benefit + implicit CTA. Max 155 chars, no truncation.
+Tags: cover product type, use case, audience, material, occasion, style, season — used for filtering and internal search.
+Title variants: 2 alternative SEO titles testing different keyword angles.`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"short_description":"...","description":"...","meta_description":"...","tags":["..."]}
-title 60-80 chars | title_variants: 2 strings | short_description 40-80 words | description 300-450 words | meta_description ≤155 chars | tags 8-12 items`
+title 60-80 chars | title_variants: 2 strings | short_description 40-80 words | description 350-500 words | meta_description ≤155 chars | tags 8-12 items`
   },
 
   etsy: {
     name: 'Etsy',
-    instructions: `Etsy search ranks by relevance to buyer queries. Shoppers look for unique, handmade, personalized, or vintage items.
-Title: front-load the most searchable phrase. Include: what it IS + material + occasion/recipient/use. Reads naturally, no keyword stuffing.
-Description: open with the most compelling line (visible in search preview). Tell the maker story, describe sensory details (texture, weight, smell, feel). Explain customization options if available. Include care/shipping notes. Mention certifications naturally.
-Tags: Etsy's #1 ranking signal — use all 13. Think like a buyer searching. Mix: product type, material, occasion, style, recipient, color, size, era.
-Materials: actual materials — affects Etsy's material-based search filters.
-Title variants: 2 alternatives targeting different buyer intents (e.g., gift-giver vs. self-buyer).`,
+    instructions: `Etsy buyers are looking for unique, handmade, personalized, or vintage items — they shop with emotion, not logic.
+Title: front-load the most searchable phrase buyers actually type. Include: what it IS + material + occasion/recipient/use. Must read naturally, not like a keyword list.
+Description: the FIRST LINE is shown in search previews — make it irresistible (sensory detail, emotional outcome, or unique detail). Then: maker story or craft detail, sensory description (texture, weight, smell, look), customization options, care/use instructions, what's included, shipping note. Write like you're describing it to a friend.
+Tags: Etsy's #1 ranking factor — use all 13 wisely. Think like a buyer in 3 different emotional states: gift-giver, self-treat buyer, décor enthusiast. Mix product type + material + occasion + style + recipient + color + era/aesthetic.
+Materials: exact materials used — affects Etsy's material-based search and buyer filters.
+Title variants: 2 alternatives — one for gift-givers ("for her birthday"), one for self-buyers ("I want this for my home").`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"description":"...","tags":["..."],"materials":["..."]}
-title ≤140 chars | title_variants: 2 strings ≤140 chars | description 280-420 words | tags: exactly 13 strings (1-2 words each, no duplicates) | materials 3-6 items`
+title ≤140 chars | title_variants: 2 strings ≤140 chars | description 300-450 words | tags: exactly 13 strings (1-3 words each, no duplicates, no plural+singular of same word) | materials 3-6 items`
   },
 
   ebay: {
     name: 'eBay',
-    instructions: `eBay Cassini algorithm weights: item specifics > title keywords > description.
-Title: 80 chars of pure search value. Format: Brand + Model + Key Feature + Condition + Form Factor. No punctuation waste, no adjectives like "amazing" or "great".
-Item specifics: structured data eBay uses for filtering. Be precise and thorough. Required: Brand, Model, Condition, Color, Size/Dimensions. Add: MPN, Compatible With, Country of Manufacture, Material, Package Contents, certifications if applicable.
-Description: scannable, buyer-trust focused. Lead with condition details, then feature bullet list (6-10 items), then compatibility info, then what's in the box, then return/shipping confidence message.
-Condition description: 1-3 sentences — honest, specific condition notes that build buyer confidence.
+    instructions: `eBay Cassini algorithm weights: item specifics > title keywords > description. Incomplete specifics = invisible listing.
+Title: 80 chars of pure search value. Format: Brand + Model + Key Feature + Condition + Form Factor. No filler words, no punctuation waste, no adjectives like "amazing" or "great". Every word must be something a buyer would search.
+Item specifics: this is eBay's most important ranking factor — fill it thoroughly. Required: Brand, Model, Condition, Color, Size/Dimensions. Add: MPN, Compatible With, Country of Manufacture, Material, Package Contents, certifications, warranty if applicable. 10-14 key:value pairs minimum.
+Description: structured for buyer trust. Section 1: condition details (specific and honest). Section 2: feature list (6-10 bullets, factual, specific). Section 3: compatibility/fit info. Section 4: what's in the box. Section 5: confidence message (return/warranty/authentic). No hype, just facts.
+Condition description: 1-3 sentences — specific, honest condition notes that prevent returns and build buyer confidence.
 Title variants: 2 alternatives testing different keyword combinations.`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"specifics":{"Brand":"...","Condition":"..."},"description":"...","condition_description":"..."}
-title ≤80 chars | title_variants: 2 strings ≤80 chars | specifics 8-14 key:value pairs | description 180-320 words | condition_description 1-3 sentences`
+title ≤80 chars | title_variants: 2 strings ≤80 chars | specifics 10-14 key:value pairs | description 200-350 words | condition_description 1-3 sentences`
   },
 
   wildberries: {
     name: 'Wildberries',
-    instructions: `Wildberries ранжирование: релевантность ключевых слов в названии и описании, заполненность характеристик.
-Название: первые 2-3 слова — самые частотные поисковые запросы покупателей. Формат: [Категория] [Бренд] [Ключевые характеристики]. Читается естественно.
-Описание: SEO-текст с органичным вхождением ключевых слов. Акцент на выгодах для покупателя, ситуациях использования, материале, уходе. Упомяни сертификаты если есть. Перечисли комплектацию если указана. Закончи призывом к действию.
-Характеристики: заполни максимально полно — WB использует их для фильтров. Обязательно: Бренд, Страна производства, Материал, Цвет, Размер, Состояние, Комплектация, Сезон (если применимо).
-Ключевые слова: частотные запросы + синонимы + разговорные формы + смежные товары + варианты написания.
-Варианты названия: 2 альтернативных названия с разными ключевыми словами.`,
+    instructions: `Wildberries ранжирование: релевантность ключевых слов в названии + описании + заполненность характеристик + конверсия в заказ.
+Название: первые 2-3 слова — САМЫЕ частотные поисковые запросы покупателей WB. Формат: [Категория] [Бренд] [Ключевые характеристики + вариация]. Читается естественно, не как список ключей.
+Описание: SEO-текст с ОРГАНИЧНЫМ вхождением ключевых слов (не спам). Структура: (1) главная выгода или трансформация, (2) 3-5 фактических преимущества с конкретикой, (3) ситуации использования (кому и когда подходит), (4) материал/состав/технология, (5) уход или инструкция, (6) комплектация если указана, (7) призыв к действию. Обращайся к покупателю на "вы".
+Характеристики: WB использует их для фильтров — заполни максимально. Обязательно: Бренд, Страна, Материал, Цвет, Размер, Состояние, Комплектация, Сезон (если применимо), Пол, Возраст (если применимо). 12-16 пар.
+Ключевые слова: высокочастотные запросы + среднечастотные + синонимы + разговорные формы + варианты написания + смежные товары + сезонные запросы.
+Варианты названия: 2 альтернативных с разными ключевыми словами.`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"description":"...","characteristics":{"key":"value"},"keywords":["..."]}
-title ≤100 chars | title_variants: 2 strings ≤100 chars | description 280-420 words | characteristics 10-16 pairs | keywords 18-25 items`
+title ≤100 chars | title_variants: 2 strings ≤100 chars | description 350-500 words | characteristics 12-16 pairs | keywords 20-28 items`
   },
 
   general: {
     name: 'General',
     instructions: `Write a versatile, high-converting product listing optimized for any e-commerce platform.
-Title: lead with the primary keyword + the single most compelling differentiator. Human-readable.
-Short description: elevator pitch in one powerful paragraph — answers "what is it, who is it for, and why should I care right now".
-Description: full product story structured for conversion. Benefits → proof points → use cases → who it's for → what makes it different → what's in the box → call to action. Mention certifications if provided. Structure for skimmability with natural paragraph breaks.
-Keywords: comprehensive SEO list covering product type, features, use cases, audience, occasions, synonyms.
-Title variants: 2 alternative titles testing different angles.`,
+Title: lead with the primary keyword + the single most compelling differentiator. Sounds human.
+Short description: one powerful paragraph — the "elevator pitch" that answers: what it is, who it's for, and what outcome it delivers. Open with the transformation, not the product.
+Description: conversion-optimized structure — (1) outcome/transformation lead, (2) main benefits as proof statements with numbers, (3) who this is designed for, (4) what makes it distinctly better, (5) how to use it / when to use it, (6) what's in the box, (7) CTA. Skimmable paragraphs. Certifications and materials build trust.
+Keywords: comprehensive SEO list — product type, features, use cases, audience, occasions, synonyms, long-tail variants.
+Title variants: 2 alternatives testing different positioning angles.`,
     schema: `Return ONLY valid JSON, no markdown, no commentary:
 {"title":"...","title_variants":["...","..."],"short_description":"...","description":"...","keywords":["..."]}
-title 50-100 chars | title_variants: 2 strings | short_description 50-100 words | description 300-450 words | keywords 15-20 items`
+title 50-100 chars | title_variants: 2 strings | short_description 50-100 words | description 350-500 words | keywords 15-20 items`
   }
 }
 
@@ -91,7 +123,7 @@ const FIELD_LABELS: Record<string, string> = {
   brand_name:        'Brand',
   category:          'Category',
   key_features:      'Key Features',
-  usp:               'Unique Selling Point',
+  usp:               'Unique Selling Point / Differentiator',
   target_audience:   'Target Audience',
   price_range:       'Price Range',
   certifications:    'Certifications / Compliance',
@@ -115,28 +147,34 @@ export function buildPrompt(
   const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
   const fields = buildFieldList(input)
 
-  return `You are a senior e-commerce copywriter specializing in ${p.name} marketplace optimization with 10+ years of experience writing listings that rank high and convert well.
+  return `You are a world-class e-commerce copywriter specializing in ${p.name} marketplace optimization. Your listings consistently outperform competitors because you combine deep platform algorithm knowledge with buyer psychology mastery.
 
 ## Product Information
-${fields || '  (no product details provided)'}
+${fields || '  (no product details provided — infer from context and write the strongest possible listing)'}
 
 ## Tone
-Use a ${tone}
+${tone}
 
 ## Platform Strategy
 ${p.instructions}
 
-## Quality Standards
-- Every sentence must earn its place — cut filler words
-- Use specific numbers and measurements over vague adjectives
-- Address real buyer objections and desires
-- Keywords must flow naturally, never feel stuffed
+${BUYER_PSYCHOLOGY}
+
+${COMPETITIVE_ANGLE}
+
+${FORBIDDEN_PHRASES}
+
+## Quality Bar
+- Every sentence must earn its place — ruthlessly cut filler and redundancy
+- Replace every vague adjective with a specific number, material, measurement, or outcome
+- The listing should make a buyer think "this is exactly what I was looking for" and "this seller knows their product"
 - Write in ${language}
+- If language is not English, ensure all idioms and phrasing sound native, not translated
 
 ## Output Format
 ${p.schema}
 
-Do not include any text outside the JSON object.`
+Do not include any text outside the JSON object. Return only the JSON.`
 }
 
 export function buildImagePrompt(
@@ -148,21 +186,24 @@ export function buildImagePrompt(
   const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
   const extras = buildFieldList(input)
 
-  return `You are a senior e-commerce copywriter and product analyst specializing in ${p.name} with 10+ years of converting product photos into high-ranking, high-converting listings.
+  return `You are a world-class e-commerce copywriter and product analyst specializing in ${p.name}. You can identify any product from a photo and write a listing that outranks and outconverts competitors.
 
 ## Task
-Analyze the product in the image carefully. Generate a complete, optimized ${p.name} listing based only on what you can see plus the seller notes below.
+Analyze the product image with expert precision. Generate a complete, optimized ${p.name} listing based on what you observe in the image plus any seller notes provided.
 
-## Analysis Steps
-1. Identify: product type, category, brand (if visible on packaging/label), materials, colors, dimensions estimate, visible features, apparent quality level, target use case
-2. Infer: likely target audience, competitive positioning, key purchase drivers
-3. Write: a listing that highlights the most compelling aspects, addresses buyer objections, and ranks for relevant search terms
+## Image Analysis Protocol
+1. IDENTIFY: product type, category, brand (visible on packaging/label/product itself), materials, colors, estimated dimensions, visible features, quality tier, target use case
+2. INFER: likely target audience, competitive positioning (budget/mid/premium), key purchase drivers for this buyer segment
+3. DIFFERENTIATE: identify the 2-3 aspects most compelling to a buyer comparing this to 10 similar products
+4. WRITE: a listing that leads with what makes this product the right choice, addresses the obvious objections a buyer would have, and ranks for the terms buyers actually search
 
-## Seller Notes (if provided)
-${extras || '  (none — rely entirely on image analysis)'}
+## Seller Notes
+${extras || '  (none provided — rely entirely on image analysis)'}
 
-## Important
-Do NOT invent specs not visible or stated. If unsure about a detail, describe what you see rather than guessing a number.
+## Critical Rules
+- Do NOT invent specifications not visible or stated in the notes
+- If you cannot confirm a detail, describe what you observe rather than guessing a number
+- Brand: if not clearly visible, omit or write "See listing" rather than guessing
 
 ## Tone
 ${tone}
@@ -170,10 +211,15 @@ ${tone}
 ## Platform Strategy
 ${p.instructions}
 
-## Quality Standards
-- Every sentence must earn its place — cut filler words
-- Use specific numbers and measurements over vague adjectives
-- Address real buyer objections and desires
+${BUYER_PSYCHOLOGY}
+
+${COMPETITIVE_ANGLE}
+
+${FORBIDDEN_PHRASES}
+
+## Quality Bar
+- Every sentence must earn its place — cut filler and redundancy
+- Replace every vague adjective with a specific number, material, or outcome
 - Write in ${language}
 
 ## Output Format

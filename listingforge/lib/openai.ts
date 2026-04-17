@@ -1,6 +1,8 @@
 /**
  * AI Generation Module
- * Default: OpenAI (gpt-4o-mini for text, gpt-4o for image)
+ * Text: gpt-4o (highest quality)
+ * Vision: gpt-4o (image→listing)
+ * Image gen: dall-e-3 (listing→product image)
  * Fallback: Ollama (set AI_PROVIDER=ollama for local dev)
  */
 
@@ -9,7 +11,7 @@ const OLLAMA_URL   = process.env.OLLAMA_URL   || 'http://localhost:11434'
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'mistral'
 
 function getOpenAIClient() {
-  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set')
+  if (\!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set')
   const OpenAI = require('openai')
   return new OpenAI.default({ apiKey: process.env.OPENAI_API_KEY })
 }
@@ -34,14 +36,14 @@ async function generateWithOpenAI(prompt: string) {
   const client = getOpenAIClient()
   try {
     const res = await client.chat.completions.create({
-      model: 'gpt-4o-mini',
+      model: 'gpt-4o',
       messages: [{ role: 'user', content: prompt }],
       response_format: { type: 'json_object' },
-      temperature: 0.7,
-      max_tokens: 2000,
+      temperature: 0.75,
+      max_tokens: 3000,
     })
     const content = res.choices[0].message.content
-    if (!content) throw new Error('OpenAI returned empty response')
+    if (\!content) throw new Error('OpenAI returned empty response')
     return JSON.parse(content)
   } catch (error: any) {
     let msg = `OpenAI error: ${error.message}`
@@ -68,7 +70,7 @@ export async function generateListingFromImage(
   try {
     const res = await client.chat.completions.create({
       model: 'gpt-4o',
-      max_tokens: 2500,
+      max_tokens: 3000,
       messages: [{
         role: 'user',
         content: [
@@ -77,16 +79,49 @@ export async function generateListingFromImage(
         ],
       }],
       response_format: { type: 'json_object' },
-      temperature: 0.7,
+      temperature: 0.75,
     })
     const content = res.choices[0].message.content
-    if (!content) throw new Error('OpenAI Vision returned empty response')
+    if (\!content) throw new Error('OpenAI Vision returned empty response')
     return JSON.parse(content)
   } catch (error: any) {
     let msg = `OpenAI Vision error: ${error.message}`
     if (error?.status === 429) msg = 'OpenAI rate limit exceeded, try again in a minute'
     if (error?.status === 401) msg = 'Invalid OpenAI API key'
     if (error?.status === 400) msg = 'Invalid image format (use JPEG/PNG/WEBP)'
+    throw new Error(msg)
+  }
+}
+
+// ─── DALL-E 3 product image generation ───────────────────────────────────────
+
+export async function generateProductImage(
+  productTitle: string,
+  productDescription: string
+): Promise<string> {
+  const client = getOpenAIClient()
+
+  // Build a concise DALL-E prompt from listing data
+  const shortDesc = productDescription.slice(0, 300).replace(/\n/g, ' ')
+  const dallePrompt = `Professional e-commerce product photo: ${productTitle}. ${shortDesc}. White background, studio lighting, high-resolution, sharp focus, photorealistic, commercial photography style. No text, no watermarks, no people.`
+
+  try {
+    const res = await client.images.generate({
+      model: 'dall-e-3',
+      prompt: dallePrompt,
+      n: 1,
+      size: '1024x1024',
+      quality: 'standard',
+      style: 'natural',
+    })
+    const url = res.data?.[0]?.url
+    if (\!url) throw new Error('DALL-E 3 returned no image URL')
+    return url
+  } catch (error: any) {
+    let msg = `Image generation error: ${error.message}`
+    if (error?.status === 429) msg = 'Image generation rate limit exceeded, try again in a minute'
+    if (error?.status === 401) msg = 'Invalid OpenAI API key'
+    if (error?.status === 400) msg = `Image generation rejected: ${error.message}`
     throw new Error(msg)
   }
 }
@@ -105,18 +140,18 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: true, format: 'json', options: { temperature: 0.7 } }),
+        body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: true, format: 'json', options: { temperature: 0.75 } }),
       })
     } finally { clearTimeout(timeout) }
 
-    if (!res.ok) {
+    if (\!res.ok) {
       if ([502, 503, 504].includes(res.status) && attempt < MAX_ATTEMPTS) {
         await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1)
       }
       throw new Error(`Ollama error (${res.status}): ${res.statusText}`)
     }
 
-    const reader = res.body!.getReader()
+    const reader = res.body\!.getReader()
     const decoder = new TextDecoder()
     let accumulated = '', tokenCount = 0, lineBuffer = ''
 
@@ -127,7 +162,7 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
       const lines = lineBuffer.split('\n')
       lineBuffer = lines.pop() ?? ''
       for (const line of lines) {
-        if (!line.trim()) continue
+        if (\!line.trim()) continue
         let chunk: any
         try { chunk = JSON.parse(line) } catch { continue }
         if (chunk.response) {
@@ -139,7 +174,7 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
       }
     }
 
-    if (!accumulated) throw new Error('Ollama returned empty response')
+    if (\!accumulated) throw new Error('Ollama returned empty response')
     try { return JSON.parse(accumulated) } catch {
       const m = accumulated.match(/\{[\s\S]*\}/)
       if (m) { try { return JSON.parse(m[0]) } catch {} }

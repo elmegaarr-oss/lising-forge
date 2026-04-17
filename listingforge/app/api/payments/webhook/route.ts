@@ -1,29 +1,29 @@
 import { createAdminClient } from '@/lib/supabase/server'
-import { verifyWebhookSignature, PAID_STATUSES } from '@/lib/cryptomus'
+import { verifyWebhookSignature, PAID_STATUSES } from '@/lib/oxapay'
 import { NextResponse } from 'next/server'
 
 export async function POST(request: Request) {
-  let data: any
-  try {
-    data = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+  const rawBody  = await request.text()
+  const hmacHeader = request.headers.get('hmac') ?? ''
 
-  if (!verifyWebhookSignature(data)) {
-    console.error('[webhook] Invalid Cryptomus signature')
+  if (!verifyWebhookSignature(rawBody, hmacHeader)) {
+    console.error('[webhook] Invalid Oxapay HMAC signature')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  const { status, order_id } = data
+  let data: any
+  try { data = JSON.parse(rawBody) }
+  catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
 
-  // Only process successful payments
+  const { status, orderId } = data
+
   if (!PAID_STATUSES.has(status)) {
     return NextResponse.json({ ok: true })
   }
 
-  if (!order_id) {
-    return NextResponse.json({ error: 'Missing order_id' }, { status: 400 })
+  if (!orderId) {
+    console.error('[webhook] Oxapay: missing orderId in payload')
+    return NextResponse.json({ error: 'Missing orderId' }, { status: 400 })
   }
 
   const admin = createAdminClient()
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const { data: payment } = await admin
     .from('payments')
     .select('user_id, credits, status')
-    .eq('id', order_id)
+    .eq('id', orderId)
     .single()
 
   // Idempotency — skip if already credited
@@ -51,9 +51,11 @@ export async function POST(request: Request) {
       .eq('id', payment.user_id),
     admin.from('payments')
       .update({ status: 'completed' })
-      .eq('id', order_id),
+      .eq('id', orderId),
   ])
 
-  console.log('[webhook] Cryptomus: credited', { order_id, credits: payment.credits })
-  return NextResponse.json({ ok: true })
+  console.log('[webhook] Oxapay: credited', { orderId, credits: payment.credits })
+
+  // Oxapay requires plain "ok" response
+  return new Response('ok', { status: 200 })
 }

@@ -34,3 +34,6 @@ yarn-error.log*
 *.swp
 *.swo
 *~
+
+# Marketing drafts (local only)
+marketing/

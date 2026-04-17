@@ -1,5 +1,5 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { createPayment, CREDIT_PACKAGES } from '@/lib/oxapay'
+import { createDirectPayment, CREDIT_PACKAGES } from '@/lib/nowpayments'
 import { checkRateLimit } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
@@ -9,12 +9,12 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!checkRateLimit(`oxapay_create:${user.id}`, 5, 10 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Too many requests. Please wait a moment.' }, { status: 429 })
+  if (!checkRateLimit(`np_create:${user.id}`, 5, 10 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Too many requests. Please wait before trying again.' }, { status: 429 })
   }
 
-  if (!process.env.OXAPAY_MERCHANT_API_KEY) {
-    console.error('[payments] OXAPAY_MERCHANT_API_KEY is not set')
+  if (!process.env.NOWPAYMENTS_API_KEY) {
+    console.error('[payments] NOWPAYMENTS_API_KEY is not set')
     return NextResponse.json({ error: 'Payment provider not configured.' }, { status: 503 })
   }
 
@@ -40,22 +40,41 @@ export async function POST(request: Request) {
     amount_usd: pkg.price,
     package_id: packageId,
     status:     'pending',
-    provider:   'oxapay',
+    provider:   'nowpayments',
   })
 
   try {
-    const payment = await createPayment(packageId, orderId)
+    const payment = await createDirectPayment(packageId, user.id, orderId)
 
-    await admin.from('payments')
-      .update({ oxapay_track_id: payment.trackId })
-      .eq('id', orderId)
+    console.log('[payments] created', {
+      order_id:       orderId,
+      nowpayments_id: payment.payment_id,
+      pay_address:    payment.pay_address,
+      pay_amount:     payment.pay_amount,
+    })
 
-    console.log('[payments] oxapay created', { order_id: orderId, track_id: payment.trackId })
+    await admin.from('payments').update({
+      nowpayments_id: String(payment.payment_id),
+      pay_address:    payment.pay_address,
+      pay_amount:     payment.pay_amount,
+      pay_currency:   payment.pay_currency ?? 'usdttrc20',
+      expires_at:     payment.expiration_estimate_date ?? null,
+    }).eq('id', orderId)
 
-    return NextResponse.json({ checkout_url: payment.payLink })
+    return NextResponse.json({
+      order_id:     orderId,
+      payment_id:   payment.payment_id,
+      pay_address:  payment.pay_address,
+      pay_amount:   payment.pay_amount,
+      pay_currency: payment.pay_currency ?? 'usdttrc20',
+      expires_at:   payment.expiration_estimate_date ?? null,
+      credits:      pkg.credits,
+      price_usd:    pkg.price,
+      label:        pkg.label,
+    })
   } catch (e: any) {
     await admin.from('payments').delete().eq('id', orderId)
-    console.error('[payments] Oxapay create failed:', e.message)
+    console.error('[payments] create failed:', e.message)
     return NextResponse.json({ error: 'Failed to create payment. Please try again.' }, { status: 500 })
   }
 }

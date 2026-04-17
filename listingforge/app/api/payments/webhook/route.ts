@@ -1,61 +1,72 @@
 import { createAdminClient } from '@/lib/supabase/server'
-import { verifyWebhookSignature, PAID_STATUSES } from '@/lib/oxapay'
+import { verifyIpnSignature } from '@/lib/nowpayments'
 import { NextResponse } from 'next/server'
 
-export async function POST(request: Request) {
-  const rawBody  = await request.text()
-  const hmacHeader = request.headers.get('hmac') ?? ''
+const TERMINAL_STATUSES = new Set(['finished', 'confirmed'])
 
-  if (!verifyWebhookSignature(rawBody, hmacHeader)) {
-    console.error('[webhook] Invalid Oxapay HMAC signature')
+export async function POST(request: Request) {
+  const rawBody = await request.text()
+  const sig = request.headers.get('x-nowpayments-sig') || ''
+
+  if (!verifyIpnSignature(rawBody, sig)) {
+    console.warn('[webhook] invalid IPN signature')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
   let data: any
-  try { data = JSON.parse(rawBody) }
-  catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
+  try { data = JSON.parse(rawBody) } catch {
+    return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
+  }
 
-  const { status, orderId } = data
+  const { order_id, payment_status } = data
 
-  if (!PAID_STATUSES.has(status)) {
+  if (!TERMINAL_STATUSES.has(payment_status)) {
+    // Non-terminal status (waiting, confirming, etc.) — acknowledge and skip
     return NextResponse.json({ ok: true })
   }
 
-  if (!orderId) {
-    console.error('[webhook] Oxapay: missing orderId in payload')
-    return NextResponse.json({ error: 'Missing orderId' }, { status: 400 })
+  if (!order_id || typeof order_id !== 'string') {
+    return NextResponse.json({ error: 'Missing order_id' }, { status: 400 })
   }
 
   const admin = createAdminClient()
 
-  const { data: payment } = await admin
+  // Fetch payment to get user_id and credits
+  const { data: payment, error: fetchErr } = await admin
     .from('payments')
     .select('user_id, credits, status')
-    .eq('id', orderId)
+    .eq('id', order_id)
     .single()
 
-  // Idempotency — skip if already credited
-  if (!payment || payment.status === 'completed') {
+  if (fetchErr || !payment) {
+    console.error('[webhook] payment not found:', order_id)
+    return NextResponse.json({ error: 'Payment not found' }, { status: 404 })
+  }
+
+  // Idempotency check — fast path before hitting the DB function
+  if (payment.status === 'completed') {
+    console.log('[webhook] already completed, skipping:', order_id)
     return NextResponse.json({ ok: true })
   }
 
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('credits')
-    .eq('id', payment.user_id)
-    .single()
+  // Atomic completion: marks payment completed + adds credits in one transaction
+  // Returns false if another process already completed it (race condition safe)
+  const { data: success, error: rpcErr } = await admin.rpc('complete_payment', {
+    p_order_id: order_id,
+    p_user_id:  payment.user_id,
+    p_credits:  payment.credits,
+  })
 
-  await Promise.all([
-    admin.from('profiles')
-      .update({ credits: (profile?.credits ?? 0) + payment.credits })
-      .eq('id', payment.user_id),
-    admin.from('payments')
-      .update({ status: 'completed' })
-      .eq('id', orderId),
-  ])
+  if (rpcErr) {
+    console.error('[webhook] complete_payment RPC error:', rpcErr.message)
+    return NextResponse.json({ error: 'Internal error' }, { status: 500 })
+  }
 
-  console.log('[webhook] Oxapay: credited', { orderId, credits: payment.credits })
+  if (success) {
+    console.log('[webhook] completed order:', order_id, 'credits:', payment.credits)
+  } else {
+    console.log('[webhook] already completed by concurrent process:', order_id)
+  }
 
-  // Oxapay requires plain "ok" response
-  return new Response('ok', { status: 200 })
+  return NextResponse.json({ ok: true })
 }

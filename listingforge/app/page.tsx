@@ -212,14 +212,15 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-gray-800 py-8 text-center text-gray-600 text-sm space-y-1">
-        <p>© 2026 ListingForge — AI-generated listing templates. Review before publishing.</p>
-        <p>
-          Built by{' '}
-          <a href="mailto:uxmega@mail.ru" className="hover:text-gray-400 transition-colors">
-            Raphael Abdullin
-          </a>
-        </p>
+      <footer className="border-t border-gray-800 py-8 px-4">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-600">
+          <span>&copy; {new Date().getFullYear()} <span className="text-gray-500 font-medium">Forzena</span>. All rights reserved. AI-generated content - review before publishing.</span>
+          <span className="flex items-center gap-3">
+            <a href="/terms" className="hover:text-gray-400 transition-colors">Terms</a>
+            <a href="/privacy" className="hover:text-gray-400 transition-colors">Privacy</a>
+            <a href="mailto:support@listingforge.xyz" className="hover:text-gray-400 transition-colors">Support</a>
+          </span>
+        </div>
       </footer>
     </div>
   )

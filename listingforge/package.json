@@ -1,6 +1,9 @@
 {
   "name": "listingforge",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "AI-powered e-commerce listing generator",
+  "author": "Forzena <legal@forzena.com>",
+  "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "dev": "next dev",

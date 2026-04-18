@@ -199,15 +199,3 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
-
-      if (m) { try { return JSON.parse(m[0]) } catch {} }
-      throw new Error('Failed to parse Ollama response as JSON')
-    }
-  } catch (error: any) {
-    const isNet = error.name === 'AbortError' || error.cause?.code === 'ECONNREFUSED'
-    if (isNet && attempt < MAX_ATTEMPTS) { await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1) }
-    throw new Error(error.message || 'Ollama generation failed')
-  }
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }

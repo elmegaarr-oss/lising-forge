@@ -1,6 +1,6 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type, Lock, Wand2, ChevronDown, ChevronUp, Settings2 } from 'lucide-react'
+import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type, Lock, Wand2 } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
 const PLATFORMS = [
@@ -45,7 +45,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
     { id: 'casual',       label: t('form.tone.casual') },
     { id: 'luxury',       label: t('form.tone.luxury') },
     { id: 'playful',      label: t('form.tone.playful') },
-    { id: 'technical',    label: 'Technical (expert-to-expert)' },
   ]
   const CONDITIONS = [
     { id: '',            label: t('form.condition.none') },
@@ -70,15 +69,11 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
     key_features: '', usp: '', target_audience: '',
     price_range: '', certifications: '', package_contents: '',
     product_condition: '', tone: 'professional',
-    price_tier: '', seo_mode: '', keyword_priority: '',
-    buyer_persona: '', competitor_angle: '', warranty_info: '',
-    technical_specs: '',
   })
   // Auto mode fields
   const [autoProduct, setAutoProduct] = useState('')
   const [autoNotes, setAutoNotes]     = useState('')
   const [autoTone, setAutoTone]       = useState('professional')
-  const [showPro, setShowPro]         = useState(false)
 
   const abortRef  = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -400,7 +395,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
 
       {/* ── TEXT MODE ── */}
       {mode === 'text' && (
-        <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="label">{t('form.product_name')} *</label>
@@ -444,62 +438,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
             <label className="label">{t('form.package_contents')} <span className="text-gray-500 text-xs">({t('form.optional')})</span></label>
             <input className="input" value={input.package_contents} onChange={set('package_contents')} />
           </div>
-        </div>
-
-        {/* Pro Settings */}
-        <div className="border border-gray-700/50 rounded-xl overflow-hidden">
-          <button type="button" onClick={() => setShowPro(v => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-800/40 transition-colors">
-            <span className="flex items-center gap-2 text-sm text-gray-400">
-              <Settings2 size={14} />
-              Pro Settings
-              <span className="text-xs text-gray-600">(price tier, SEO mode, buyer persona…)</span>
-            </span>
-            {showPro ? <ChevronUp size={14} className="text-gray-500" /> : <ChevronDown size={14} className="text-gray-500" />}
-          </button>
-          {showPro && (
-            <div className="border-t border-gray-700/50 px-4 py-4 grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-900/50">
-              <div>
-                <label className="label">Price Tier <span className="text-gray-600 text-xs">(affects tone &amp; value arguments)</span></label>
-                <select className="input" value={input.price_tier} onChange={set('price_tier')}>
-                  <option value="">Auto-detect</option>
-                  <option value="budget">Budget / Entry-level</option>
-                  <option value="mid">Mid-range / Value</option>
-                  <option value="premium">Premium / High-end</option>
-                  <option value="luxury">Luxury / Ultra-premium</option>
-                </select>
-              </div>
-              <div>
-                <label className="label">SEO Mode <span className="text-gray-600 text-xs">(keyword density)</span></label>
-                <select className="input" value={input.seo_mode} onChange={set('seo_mode')}>
-                  <option value="">Standard</option>
-                  <option value="aggressive">Aggressive (max density)</option>
-                  <option value="minimal">Minimal (brand voice first)</option>
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="label">Priority Keywords <span className="text-gray-600 text-xs">(must appear in title + bullets)</span></label>
-                <input className="input" placeholder="e.g. robot vacuum, pet hair, self-emptying" value={input.keyword_priority} onChange={set('keyword_priority')} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="label">Buyer Persona <span className="text-gray-600 text-xs">(AI writes only for this person)</span></label>
-                <textarea rows={2} className="input resize-none" placeholder="e.g. Busy professional, 30-45, has pets, values time over money, reads reviews carefully" value={input.buyer_persona} onChange={set('buyer_persona')} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="label">Competitor Context <span className="text-gray-600 text-xs">(position against this)</span></label>
-                <input className="input" placeholder="e.g. Budget alternatives under $200 with basic navigation only" value={input.competitor_angle} onChange={set('competitor_angle')} />
-              </div>
-              <div>
-                <label className="label">Warranty Info <span className="text-gray-600 text-xs">(optional)</span></label>
-                <input className="input" placeholder="e.g. 24-month EU warranty, free returns" value={input.warranty_info} onChange={set('warranty_info')} />
-              </div>
-              <div>
-                <label className="label">Technical Specs <span className="text-gray-600 text-xs">(raw specs to force-include)</span></label>
-                <input className="input" placeholder="e.g. 12000Pa, 5200mAh, 180min runtime" value={input.technical_specs} onChange={set('technical_specs')} />
-              </div>
-            </div>
-          )}
-        </div>
         </div>
       )}
 

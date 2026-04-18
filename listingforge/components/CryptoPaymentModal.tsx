@@ -261,7 +261,7 @@ export default function CryptoPaymentModal({ payment, onClose, onSuccess }: Prop
             </button>
           ) : (
             <p className="text-center text-xs text-gray-600">
-              You can close this window — credits are added automatically once confirmed
+              Status updates automatically · Polling every 5 seconds
             </p>
           )}
         </div>

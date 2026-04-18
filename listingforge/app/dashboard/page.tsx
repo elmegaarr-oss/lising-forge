@@ -6,10 +6,7 @@ import Link from 'next/link'
 import { CREDIT_PACKS, MONTHLY_PLANS } from '@/lib/nowpayments'
 import { Zap, History, ShoppingCart, Image as ImageIcon, ExternalLink } from 'lucide-react'
 import BuyCredits from './BuyCredits'
-import ActivePaymentBanner from './ActivePaymentBanner'
-import PaymentHistory from './PaymentHistory'
 import PaymentStatus from './PaymentStatus'
-import PaymentRecovery from './PaymentRecovery'
 import ReferralSection from './ReferralSection'
 import TelegramConnect from './TelegramConnect'
 
@@ -27,7 +24,7 @@ export default async function DashboardPage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const [{ data: profile }, { data: generations }, { count: totalGenerations }, { data: payments }] = await Promise.all([
+  const [{ data: profile }, { data: generations }, { count: totalGenerations }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('generations')
       .select('id, platform, language, mode, input, credits_used, created_at')
@@ -37,11 +34,6 @@ export default async function DashboardPage() {
     admin.from('generations')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id),
-    admin.from('payments')
-      .select('id, package_id, amount_usd, credits, status, created_at, pay_currency')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(10),
   ])
 
   return (
@@ -52,10 +44,6 @@ export default async function DashboardPage() {
         <Suspense fallback={null}>
           <PaymentStatus />
         </Suspense>
-
-        <PaymentRecovery />
-
-        <ActivePaymentBanner />
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -132,9 +120,6 @@ export default async function DashboardPage() {
             </div>
           )}
         </div>
-
-        {/* Payment History */}
-        <PaymentHistory payments={payments ?? []} />
 
         {/* Referral */}
         <ReferralSection />

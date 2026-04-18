@@ -2,12 +2,41 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords, Clock, BarChart2 } from 'lucide-react'
+import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords, Clock, BarChart2, Mail, Check } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 import { LOCALES, LOCALE_LABELS } from '@/lib/i18n/translations'
 import { useState, useRef, useEffect } from 'react'
 
 interface NavbarProps { credits?: number }
+
+const SUPPORT_EMAIL = 'support@listingforge.xyz'
+
+function SupportButton() {
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.open(`mailto:${SUPPORT_EMAIL}`)
+    }
+  }
+
+  return (
+    <button
+      onClick={copy}
+      title={copied ? 'Copied' : `Click to copy ${SUPPORT_EMAIL}`}
+      className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800 group"
+    >
+      {copied
+        ? <><Check size={12} className="text-green-400 shrink-0" /><span className="text-green-400">Copied</span></>
+        : <><Mail size={12} className="shrink-0" /><span className="group-hover:text-gray-200">{SUPPORT_EMAIL}</span></>
+      }
+    </button>
+  )
+}
 
 export default function Navbar({ credits }: NavbarProps) {
   const router   = useRouter()
@@ -87,9 +116,12 @@ export default function Navbar({ credits }: NavbarProps) {
               <BarChart2 size={13} /> Score
             </Link>
           </div>
+
           <Link href="/generate" className="btn-primary text-sm py-2 flex items-center gap-1.5">
             <Sparkles size={14} /> {t('nav.generate')}
           </Link>
+
+          <SupportButton />
 
           <button onClick={signOut}
             className="text-sm text-gray-500 hover:text-gray-300 transition-colors hidden sm:block">

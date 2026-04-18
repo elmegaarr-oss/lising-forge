@@ -110,14 +110,13 @@ export default function GenerateClient({ initialCredits, isPaidUser }: Props) {
         <div id="listing-result" className="mt-8 pt-8 border-t border-gray-800 space-y-4">
           <ResultCard result={result} platform={platform} />
           <div className="flex flex-wrap gap-3 pt-2">
+            <button onClick={() => { setResult(null); setKey(k => k + 1) }}
+              className="btn-primary flex items-center gap-2 text-sm py-2 px-4">
+              <RefreshCw size={14} /> New listing
+            </button>
             <button onClick={regenerate}
               className="btn-secondary flex items-center gap-2 text-sm py-2 px-4">
-              <RefreshCw size={14} />
-              {t('result.again')}
-            </button>
-            <button onClick={() => { setResult(null); setKey(k => k + 1) }}
-              className="text-sm text-gray-500 hover:text-gray-300 transition-colors py-2 px-3">
-              {t('result.clear')}
+              <RefreshCw size={14} /> Edit inputs
             </button>
           </div>
         </div>

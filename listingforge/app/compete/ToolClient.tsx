@@ -168,7 +168,7 @@ export default function ToolClient({ initialCredits }: { initialCredits: number 
         </form>
       ) : (
         <div className="space-y-4">
-          <ResultCard result={result} platform={platform} />
+          <ResultCard result={result} platform={platform} showImageGen={false} />
           <button onClick={() => setResult(null)}
             className="btn-secondary flex items-center gap-2 text-sm py-2 px-4">
             <RefreshCw size={14} /> Try Another

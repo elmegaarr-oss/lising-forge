@@ -8,23 +8,24 @@ import type { CreditPackage } from '@/lib/nowpayments'
 interface Props { packs: CreditPackage[]; plans: CreditPackage[] }
 
 export default function BuyCredits({ packs, plans }: Props) {
-  const [tab, setTab]                 = useState<'plans' | 'packs'>('plans')
+  const [tab, setTab]                 = useState<'plans' | 'packs'>('packs')
   const [loading, setLoading]         = useState<string | null>(null)
   const [payment, setPayment]         = useState<PaymentData | null>(null)
   const [lastSuccess, setLastSuccess] = useState<number | null>(null)
+  const [buyError, setBuyError]       = useState('')
   const router = useRouter()
 
   const buy = async (packageId: string) => {
-    setLoading(packageId); setLastSuccess(null)
+    setLoading(packageId); setLastSuccess(null); setBuyError('')
     try {
       const res = await fetch('/api/payments/create', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ packageId }),
       })
-      if (res.status === 429) { alert('Too many requests. Please wait and try again.'); return }
-      if (!res.ok) { const j = await res.json().catch(() => ({})); alert(j.error ?? 'Payment error.'); return }
+      if (res.status === 429) { setBuyError('Too many requests. Please wait a moment and try again.'); return }
+      if (!res.ok) { const j = await res.json().catch(() => ({})); setBuyError(j.error ?? 'Payment error. Please try again.'); return }
       setPayment(await res.json() as PaymentData)
-    } catch { alert('Network error. Please try again.') }
+    } catch { setBuyError('Network error. Check your connection and try again.') }
     finally { setLoading(null) }
   }
 
@@ -38,6 +39,12 @@ export default function BuyCredits({ packs, plans }: Props) {
         {lastSuccess !== null && (
           <div className="flex items-center gap-2 rounded-lg bg-green-900/20 border border-green-700/40 px-4 py-3 text-sm text-green-400">
             <CheckCircle size={16} className="shrink-0" /> {lastSuccess} credits added to your account!
+          </div>
+        )}
+
+        {buyError && (
+          <div className="flex items-start gap-2 rounded-lg bg-red-900/20 border border-red-700/40 px-4 py-3 text-sm text-red-400">
+            <span className="shrink-0 mt-0.5">✕</span> {buyError}
           </div>
         )}
 

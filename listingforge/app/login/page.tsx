@@ -18,7 +18,12 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true); setError('')
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) { setError(error.message); setLoading(false); return }
+    if (error) {
+      const msg = error.message.includes('Invalid login') || error.message.includes('invalid')
+        ? 'Wrong email or password. Please try again.'
+        : error.message
+      setError(msg); setLoading(false); return
+    }
     router.push('/dashboard')
     router.refresh()
   }
@@ -58,8 +63,8 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-sm text-gray-500">
-            No account?{' '}
-            <Link href="/register" className="text-brand hover:underline">Sign up free</Link>
+            Don't have an account?{' '}
+            <Link href="/register" className="text-brand hover:underline">Sign up free — 3 credits</Link>
           </p>
         </div>
       </div>

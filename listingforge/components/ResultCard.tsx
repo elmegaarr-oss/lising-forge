@@ -271,11 +271,12 @@ function GenerateImagePanel({ title, description }: { title: string; description
 interface Props {
   result: Record<string, any>
   platform: string
+  showImageGen?: boolean
 }
 
 const TAG_FIELDS = new Set(['tags', 'keywords', 'search_terms', 'materials'])
 
-export default function ResultCard({ result, platform: _ }: Props) {
+export default function ResultCard({ result, platform: _, showImageGen = true }: Props) {
   const { t } = useI18n()
 
   const copyAll = () => {
@@ -320,8 +321,8 @@ export default function ResultCard({ result, platform: _ }: Props) {
         <TitleSection title={title} variants={title_variants} />
       )}
 
-      {/* Image generation panel — shown after title */}
-      {title && (
+      {/* Image generation panel — only for listings, not for analyze/compete results */}
+      {title && showImageGen && (
         <>
           <div className="border-t border-gray-800/60" />
           <GenerateImagePanel title={title} description={descriptionText} />

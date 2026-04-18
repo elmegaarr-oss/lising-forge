@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { CREDIT_PACKS, MONTHLY_PLANS } from '@/lib/nowpayments'
-import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon, ExternalLink } from 'lucide-react'
+import { Zap, History, ShoppingCart, Image as ImageIcon, ExternalLink } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 import PaymentStatus from './PaymentStatus'
 import ReferralSection from './ReferralSection'
@@ -24,13 +24,16 @@ export default async function DashboardPage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const [{ data: profile }, { data: generations }] = await Promise.all([
+  const [{ data: profile }, { data: generations }, { count: totalGenerations }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('generations')
       .select('id, platform, language, mode, input, credits_used, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
-      .limit(20)
+      .limit(20),
+    admin.from('generations')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id),
   ])
 
   return (
@@ -41,15 +44,6 @@ export default async function DashboardPage() {
         <Suspense fallback={null}>
           <PaymentStatus />
         </Suspense>
-
-        {/* Card payments unavailable banner */}
-        <div className="flex items-start gap-3 rounded-xl border border-yellow-600/40 bg-yellow-900/15 px-4 py-3 text-sm text-yellow-300">
-          <CreditCard size={16} className="mt-0.5 shrink-0 opacity-80" />
-          <span>
-            <strong>Card payments are temporarily unavailable.</strong>{' '}
-            You can still pay with cryptocurrency. We apologize for the inconvenience.
-          </span>
-        </div>
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -64,7 +58,7 @@ export default async function DashboardPage() {
             <History className="text-green-400" size={28} />
             <div>
               <p className="text-gray-400 text-sm">Listings generated</p>
-              <p className="text-2xl font-bold text-white">{generations?.length ?? 0}</p>
+              <p className="text-2xl font-bold text-white">{totalGenerations ?? 0}</p>
             </div>
           </div>
           <div className="card flex items-center gap-4 justify-center">
@@ -73,6 +67,22 @@ export default async function DashboardPage() {
             </Link>
           </div>
         </div>
+
+        {/* Welcome banner for new users */}
+        {(totalGenerations ?? 0) === 0 && (profile?.credits ?? 0) > 0 && (
+          <div className="rounded-xl border border-brand/30 bg-brand/5 px-5 py-4">
+            <p className="text-white font-semibold mb-1">👋 Welcome! Your 3 free credits are ready</p>
+            <p className="text-gray-400 text-sm mb-3">Generate your first listing in under 30 seconds — no setup needed.</p>
+            <div className="flex flex-wrap gap-3 text-sm">
+              <Link href="/generate" className="btn-primary py-2 px-4 text-sm flex items-center gap-1.5">
+                <Zap size={14} /> Generate a listing
+              </Link>
+              <Link href="/score" className="btn-secondary py-2 px-4 text-sm">
+                Score an existing listing (free)
+              </Link>
+            </div>
+          </div>
+        )}
 
         {/* Buy Credits */}
         <div className="card">
@@ -104,10 +114,6 @@ export default async function DashboardPage() {
                         {g.platform} · {g.language} · {new Date(g.created_at).toLocaleDateString()}
                       </p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-gray-600">{g.credits_used ?? 1}cr</span>
-                    <ExternalLink size={13} className="text-gray-600 group-hover:text-brand transition-colors" />
                   </div>
                 </Link>
               ))}

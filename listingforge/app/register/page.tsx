@@ -37,10 +37,12 @@ export default function RegisterPage() {
         <div className="card space-y-4">
           {done ? (
             <div className="text-center py-4">
-              <p className="text-green-400 font-semibold">Check your email\! &#10003;</p>
+              <p className="text-green-400 font-semibold text-lg">Check your email ✓</p>
               <p className="text-gray-400 text-sm mt-2">
-                Click the confirmation link to activate your account and get your 3 free credits.
+                We sent a confirmation link to <span className="text-white font-medium">{email}</span>.
+                Click it to activate your account and get your 3 free credits.
               </p>
+              <p className="text-gray-600 text-xs mt-3">Didn't get it? Check your spam folder.</p>
             </div>
           ) : (
             <>
@@ -68,7 +70,7 @@ export default function RegisterPage() {
               </form>
 
               <p className="text-center text-sm text-gray-500">
-                Have account?{' '}
+                Already have an account?{' '}
                 <Link href="/login" className="text-brand hover:underline">Sign in</Link>
               </p>
             </>

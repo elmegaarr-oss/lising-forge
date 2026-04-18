@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Zap, Globe, Layers, Clock, ChevronRight, Star, Copy } from 'lucide-react'
+import FeaturesShowcase from '@/components/FeaturesShowcase'
 
 const DEMO_LISTING = {
   platform: 'Amazon',
@@ -147,41 +148,26 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Features */}
-      <section className="max-w-5xl mx-auto px-4 py-20">
-        <h2 className="text-2xl font-bold text-white text-center mb-10">Everything you need to sell more</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* Stats strip */}
+      <section className="max-w-4xl mx-auto px-4 py-10">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
-            { icon: <Layers className="text-brand" size={22} />, title: 'All Platforms', desc: 'Amazon, Shopify, Etsy, eBay, Wildberries — one tool, optimized strategy for each.' },
-            { icon: <Globe className="text-brand" size={22} />, title: '8 Languages', desc: 'English, Russian, German, French, Spanish, Chinese, Japanese, Arabic.' },
-            { icon: <Clock className="text-brand" size={22} />, title: 'Under 10 Seconds', desc: 'What takes 30 minutes manually, our AI does instantly with better keyword coverage.' },
-            { icon: <Zap className="text-brand" size={22} />, title: 'Pay Per Use', desc: 'No monthly fees. Buy credits as you need them. 1 credit = 1 complete listing.' },
-          ].map((f, i) => (
-            <div key={i} className="card">
-              <div className="mb-3">{f.icon}</div>
-              <h3 className="font-semibold text-white mb-1">{f.title}</h3>
-              <p className="text-gray-400 text-sm leading-relaxed">{f.desc}</p>
+            { icon: <Layers size={18} className="text-brand" />, label: '5 platforms', sub: 'Amazon · Shopify · Etsy · eBay · WB' },
+            { icon: <Globe size={18} className="text-brand" />, label: '8 languages', sub: 'EN · RU · DE · FR · ES · ZH · JA · AR' },
+            { icon: <Clock size={18} className="text-brand" />, label: 'Under 10s', sub: 'From input to full listing' },
+            { icon: <Zap size={18} className="text-brand" />, label: 'Pay per use', sub: 'No monthly fee, credits never expire' },
+          ].map((s, i) => (
+            <div key={i} className="card text-center py-4">
+              <div className="flex justify-center mb-1.5">{s.icon}</div>
+              <p className="font-bold text-white text-sm">{s.label}</p>
+              <p className="text-gray-500 text-xs mt-0.5">{s.sub}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Photo mode callout */}
-      <section className="max-w-4xl mx-auto px-4 pb-16">
-        <div className="card border-brand/30 bg-brand/5 text-center py-10">
-          <div className="inline-flex items-center gap-2 text-brand text-sm font-semibold mb-3">
-            <Star size={14} /> Photo Mode
-          </div>
-          <h3 className="text-xl font-bold text-white mb-2">Upload a photo — get a full listing</h3>
-          <p className="text-gray-400 text-sm max-w-md mx-auto mb-6">
-            No product details? Just upload a photo. Our AI analyzes the image and generates
-            a complete, optimized listing automatically. 2 credits.
-          </p>
-          <Link href="/register" className="btn-primary py-2.5 px-6 text-sm">
-            Try it free →
-          </Link>
-        </div>
-      </section>
+      {/* Features showcase */}
+      <FeaturesShowcase />
 
       {/* Pricing */}
       <section className="max-w-4xl mx-auto px-4 pb-20">

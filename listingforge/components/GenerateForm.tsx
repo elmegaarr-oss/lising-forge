@@ -1,6 +1,6 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type, Lock } from 'lucide-react'
+import { Loader2, Sparkles, AlertCircle, Upload, X, ImageIcon, Type, Lock, Wand2 } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
 const PLATFORMS = [
@@ -55,7 +55,7 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
     { id: 'for parts',   label: t('form.condition.parts') },
   ]
 
-  const [mode, setMode]         = useState<'text' | 'image'>('text')
+  const [mode, setMode]         = useState<'text' | 'image' | 'auto'>('text')
   const [platform, setPlatform] = useState(() => loadPref('lf_platform', 'amazon'))
   const [language, setLanguage] = useState(() => loadPref('lf_language', 'English'))
   const [loading, setLoading]   = useState(false)
@@ -70,6 +70,11 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
     price_range: '', certifications: '', package_contents: '',
     product_condition: '', tone: 'professional',
   })
+  // Auto mode fields
+  const [autoProduct, setAutoProduct] = useState('')
+  const [autoNotes, setAutoNotes]     = useState('')
+  const [autoTone, setAutoTone]       = useState('professional')
+
   const abortRef  = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -114,15 +119,22 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (mode === 'image' && !imageFile) { setError(t('form.photo.drop')); return }
+    if (mode === 'auto' && !autoProduct.trim()) { setError('Please describe the product.'); return }
     setLoading(true); setError(''); setProgressMsg('Connecting...')
 
     const abort = new AbortController()
     abortRef.current = abort
     try {
-      let body: any = { platform, language, input }
+      let body: any = { platform, language, genMode: mode, input }
+
       if (mode === 'image' && imageFile) {
         const { base64, mediaType } = await toBase64(imageFile)
-        body = { platform, language, input, imageBase64: base64, imageMediaType: mediaType }
+        body = { platform, language, genMode: 'image', input, imageBase64: base64, imageMediaType: mediaType }
+      } else if (mode === 'auto') {
+        body = {
+          platform, language, genMode: 'auto',
+          input: { product: autoProduct, notes: autoNotes, tone: autoTone },
+        }
       }
 
       const res = await fetch('/api/generate', {
@@ -132,7 +144,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
         signal: abort.signal,
       })
 
-      // Rate limit
       if (res.status === 429) {
         const data = await res.json()
         const retryAfter = data.retry_after ?? 60
@@ -176,43 +187,52 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
     }
   }
 
-  const creditCost   = mode === 'image' ? 2 : 1
-  const photoLocked  = mode === 'image' && !isPaidUser
+  const creditCost  = mode === 'image' ? 2 : 1
+  const photoLocked = mode === 'image' && !isPaidUser
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
 
       {/* Mode toggle */}
       <div className="flex rounded-lg border border-gray-700 p-1 gap-1">
-        {(['text', 'image'] as const).map(m => {
-          const isImage  = m === 'image'
-          const locked   = isImage && !isPaidUser
-          const label    = isImage ? t('form.mode.image') : t('form.mode.text')
-          const cost     = isImage ? t('form.mode.image.cost') : t('form.mode.text.cost')
-          return (
-            <button key={m} type="button"
-              onClick={() => { if (locked) return; setMode(m); setError('') }}
-              title={locked ? t('form.trial.locked') : undefined}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
-                mode === m ? 'bg-brand text-white' : locked ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-gray-200'
-              }`}>
-              {locked ? <Lock size={13} /> : isImage ? <ImageIcon size={15} /> : <Type size={15} />}
-              {label}
-              <span className={`text-xs px-1.5 py-0.5 rounded ${mode === m ? 'bg-white/20' : 'bg-gray-700'}`}>
-                {locked ? '🔒' : cost}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+        {/* Text mode */}
+        <button type="button" onClick={() => { setMode('text'); setError('') }}
+          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
+            mode === 'text' ? 'bg-brand text-white' : 'text-gray-400 hover:text-gray-200'
+          }`}>
+          <Type size={14} />
+          {t('form.mode.text')}
+          <span className={`text-xs px-1.5 py-0.5 rounded ${mode === 'text' ? 'bg-white/20' : 'bg-gray-700'}`}>
+            {t('form.mode.text.cost')}
+          </span>
+        </button>
 
-      {/* Photo locked notice */}
-      {photoLocked && (
-        <div className="flex items-center gap-2 text-sm text-yellow-400 bg-yellow-900/10 border border-yellow-600/30 rounded-lg px-3 py-2">
-          <Lock size={13} />
-          {t('form.trial.locked')}
-        </div>
-      )}
+        {/* Photo mode */}
+        <button type="button"
+          onClick={() => { if (!isPaidUser) return; setMode('image'); setError('') }}
+          title={!isPaidUser ? t('form.trial.locked') : undefined}
+          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
+            mode === 'image' ? 'bg-brand text-white' : !isPaidUser ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-gray-200'
+          }`}>
+          {!isPaidUser ? <Lock size={13} /> : <ImageIcon size={14} />}
+          {t('form.mode.image')}
+          <span className={`text-xs px-1.5 py-0.5 rounded ${mode === 'image' ? 'bg-white/20' : 'bg-gray-700'}`}>
+            {!isPaidUser ? '🔒' : t('form.mode.image.cost')}
+          </span>
+        </button>
+
+        {/* Auto mode */}
+        <button type="button" onClick={() => { setMode('auto'); setError('') }}
+          className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
+            mode === 'auto' ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-gray-200'
+          }`}>
+          <Wand2 size={14} />
+          Auto
+          <span className={`text-xs px-1.5 py-0.5 rounded ${mode === 'auto' ? 'bg-white/20' : 'bg-gray-700'}`}>
+            1cr
+          </span>
+        </button>
+      </div>
 
       {/* Platform */}
       <div>
@@ -230,25 +250,91 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
         </div>
       </div>
 
-      {/* Language + Tone */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="label">{t('form.language')}</label>
-          <select value={language}
-            onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }}
-            className="input">
-            {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
-          </select>
+      {/* Language + Tone (text & image modes) */}
+      {mode !== 'auto' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="label">{t('form.language')}</label>
+            <select value={language}
+              onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }}
+              className="input">
+              {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">{t('form.tone')}</label>
+            <select value={input.tone} onChange={set('tone')} className="input">
+              {TONES.map(t2 => <option key={t2.id} value={t2.id}>{t2.label}</option>)}
+            </select>
+          </div>
         </div>
-        <div>
-          <label className="label">{t('form.tone')}</label>
-          <select value={input.tone} onChange={set('tone')} className="input">
-            {TONES.map(t2 => <option key={t2.id} value={t2.id}>{t2.label}</option>)}
-          </select>
-        </div>
-      </div>
+      )}
 
-      {/* IMAGE MODE */}
+      {/* ── AUTO MODE ── */}
+      {mode === 'auto' && (
+        <div className="space-y-4">
+          {/* Description box */}
+          <div className="rounded-xl border border-purple-700/40 bg-purple-900/10 px-4 py-3 text-sm text-purple-300 space-y-1">
+            <p className="font-medium flex items-center gap-2"><Wand2 size={14} /> Auto Mode</p>
+            <p className="text-xs text-purple-400">
+              Just describe the product — AI researches the category, infers features, audience, and USP, then generates a complete listing. No form filling needed.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="label">{t('form.language')}</label>
+              <select value={language}
+                onChange={e => { setLanguage(e.target.value); savePref('lf_language', e.target.value) }}
+                className="input">
+                {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label">{t('form.tone')}</label>
+              <select value={autoTone} onChange={e => setAutoTone(e.target.value)} className="input">
+                {TONES.map(t2 => <option key={t2.id} value={t2.id}>{t2.label}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="label">
+              Product Description *
+              <span className="text-gray-500 text-xs ml-2">What is it? Be brief but specific.</span>
+            </label>
+            <textarea
+              required
+              rows={3}
+              placeholder="e.g. Stainless steel garlic press with silicone handle, dishwasher safe"
+              value={autoProduct}
+              onChange={e => setAutoProduct(e.target.value)}
+              className="input resize-none"
+            />
+            <p className="text-xs text-gray-600 mt-1">Product type + material + key differentiator gives best results.</p>
+          </div>
+
+          <div>
+            <label className="label">
+              Additional Notes <span className="text-gray-500 text-xs">(optional)</span>
+            </label>
+            <textarea
+              rows={2}
+              placeholder="e.g. Target budget-conscious buyers, price point $12-15, include as gift option"
+              value={autoNotes}
+              onChange={e => setAutoNotes(e.target.value)}
+              className="input resize-none"
+            />
+          </div>
+
+          <div className="text-xs text-gray-600 flex items-start gap-2">
+            <span className="text-yellow-500 shrink-0">⚠</span>
+            AI-inferred specifications are typical for this product type. Verify details before publishing.
+          </div>
+        </div>
+      )}
+
+      {/* ── IMAGE MODE ── */}
       {mode === 'image' && !photoLocked && (
         <div className="space-y-4">
           {!imagePreview ? (
@@ -300,7 +386,14 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
         </div>
       )}
 
-      {/* TEXT MODE */}
+      {/* Photo locked notice */}
+      {photoLocked && (
+        <div className="flex items-center gap-2 text-sm text-yellow-400 bg-yellow-900/10 border border-yellow-600/30 rounded-lg px-3 py-2">
+          <Lock size={13} /> {t('form.trial.locked')}
+        </div>
+      )}
+
+      {/* ── TEXT MODE ── */}
       {mode === 'text' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -374,9 +467,14 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
         </div>
       ) : (
         <button type="submit" disabled={photoLocked}
-          className="btn-primary w-full flex items-center justify-center gap-2 py-3 disabled:opacity-40">
-          <Sparkles size={18} />
-          {t('form.submit')} ({creditCost} {creditCost === 1 ? t('form.mode.text.cost') : t('form.mode.image.cost')})
+          className={`w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-sm transition-colors disabled:opacity-40 ${
+            mode === 'auto'
+              ? 'bg-purple-600 hover:bg-purple-500 text-white'
+              : 'btn-primary'
+          }`}>
+          {mode === 'auto' ? <Wand2 size={18} /> : <Sparkles size={18} />}
+          {mode === 'auto' ? 'Generate Automatically' : t('form.submit')}
+          {' '}({creditCost} {creditCost === 1 ? t('form.mode.text.cost') : t('form.mode.image.cost')})
         </button>
       )}
     </form>

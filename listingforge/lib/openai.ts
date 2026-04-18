@@ -11,7 +11,7 @@ const OLLAMA_URL   = process.env.OLLAMA_URL   || 'http://localhost:11434'
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'mistral'
 
 function getOpenAIClient() {
-  if (\!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set')
+  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set')
   const OpenAI = require('openai')
   return new OpenAI.default({ apiKey: process.env.OPENAI_API_KEY })
 }
@@ -43,7 +43,7 @@ async function generateWithOpenAI(prompt: string) {
       max_tokens: 3000,
     })
     const content = res.choices[0].message.content
-    if (\!content) throw new Error('OpenAI returned empty response')
+    if (!content) throw new Error('OpenAI returned empty response')
     return JSON.parse(content)
   } catch (error: any) {
     let msg = `OpenAI error: ${error.message}`
@@ -82,7 +82,7 @@ export async function generateListingFromImage(
       temperature: 0.75,
     })
     const content = res.choices[0].message.content
-    if (\!content) throw new Error('OpenAI Vision returned empty response')
+    if (!content) throw new Error('OpenAI Vision returned empty response')
     return JSON.parse(content)
   } catch (error: any) {
     let msg = `OpenAI Vision error: ${error.message}`
@@ -115,7 +115,7 @@ export async function generateProductImage(
       style: 'natural',
     })
     const url = res.data?.[0]?.url
-    if (\!url) throw new Error('DALL-E 3 returned no image URL')
+    if (!url) throw new Error('DALL-E 3 returned no image URL')
     return url
   } catch (error: any) {
     let msg = `Image generation error: ${error.message}`
@@ -144,14 +144,14 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
       })
     } finally { clearTimeout(timeout) }
 
-    if (\!res.ok) {
+    if (!res.ok) {
       if ([502, 503, 504].includes(res.status) && attempt < MAX_ATTEMPTS) {
         await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1)
       }
       throw new Error(`Ollama error (${res.status}): ${res.statusText}`)
     }
 
-    const reader = res.body\!.getReader()
+    const reader = res.body!.getReader()
     const decoder = new TextDecoder()
     let accumulated = '', tokenCount = 0, lineBuffer = ''
 
@@ -162,7 +162,7 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
       const lines = lineBuffer.split('\n')
       lineBuffer = lines.pop() ?? ''
       for (const line of lines) {
-        if (\!line.trim()) continue
+        if (!line.trim()) continue
         let chunk: any
         try { chunk = JSON.parse(line) } catch { continue }
         if (chunk.response) {
@@ -174,7 +174,7 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
       }
     }
 
-    if (\!accumulated) throw new Error('Ollama returned empty response')
+    if (!accumulated) throw new Error('Ollama returned empty response')
     try { return JSON.parse(accumulated) } catch {
       const m = accumulated.match(/\{[\s\S]*\}/)
       if (m) { try { return JSON.parse(m[0]) } catch {} }

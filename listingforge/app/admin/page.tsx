@@ -4,6 +4,7 @@ import { isAdmin } from '@/lib/admin'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import AdminUsersTable from './AdminUsersTable'
+import { BarChart2 } from 'lucide-react'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Admin' }
@@ -54,7 +55,12 @@ export default async function AdminPage() {
       <main className="max-w-6xl mx-auto px-4 py-10 space-y-8">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-white">Admin Panel</h1>
-          <span className="text-xs text-gray-500">{user.email}</span>
+          <div className="flex items-center gap-3">
+            <Link href="/admin/analytics" className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-brand transition-colors border border-gray-700 hover:border-brand/50 rounded-lg px-3 py-1.5">
+              <BarChart2 size={13} /> Analytics
+            </Link>
+            <span className="text-xs text-gray-500">{user.email}</span>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">

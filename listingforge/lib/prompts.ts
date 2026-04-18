@@ -227,3 +227,55 @@ ${p.schema}
 
 Return ONLY the JSON object. No markdown, no commentary, no explanation outside JSON.`
 }
+
+// ─── Auto Mode ────────────────────────────────────────────────────────────────
+// User provides minimal input; AI infers everything and writes the ideal listing.
+
+export function buildAutoPrompt(
+  platform: string,
+  language: string,
+  input: { product: string; notes?: string; tone?: string }
+): string {
+  const p    = PLATFORMS[platform] ?? PLATFORMS.general
+  const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
+
+  return `You are a world-class e-commerce product researcher and copywriter specializing in ${p.name}. You are given only a brief product description and must produce a complete, competition-ready listing entirely from your own expert knowledge of this product category.
+
+## Product Input
+"${input.product.trim()}"
+${input.notes ? `\nAdditional seller notes: "${input.notes.trim()}"` : ''}
+
+## Your Task
+1. IDENTIFY: Determine the exact product type, subcategory, primary use case, and competitive tier (budget / mid / premium) based on the input.
+2. RESEARCH: Using your training knowledge of this product category, identify the 5-8 most important features buyers care about, the typical specs/materials, the main target audience segments, and the most common purchase objections.
+3. DIFFERENTIATE: Craft a positioning angle that would make this listing stand out against generic competitors in this category.
+4. WRITE: Generate a complete, fully-optimized ${p.name} listing that would rank high and convert well.
+
+## Critical Rules
+- Only include features and specifications that are TYPICAL and REALISTIC for this product type — do NOT invent specific brand claims or unique patented technologies you cannot verify
+- If you use specific numbers (dimensions, weights, capacity), ensure they are industry-standard typical values for this product type, not fabricated
+- Focus on BENEFITS and OUTCOMES, not generic feature lists
+- Position this as the obvious choice for the most likely buyer of this product
+
+## Tone
+${tone}
+
+## Platform Strategy
+${p.instructions}
+
+${BUYER_PSYCHOLOGY}
+
+${COMPETITIVE_ANGLE}
+
+${FORBIDDEN_PHRASES}
+
+## Quality Bar
+- Write as if a professional copywriter spent 2 hours researching this product category
+- Every claim must be realistic and verifiable for this product type
+- Write in ${language}
+
+## Output Format
+${p.schema}
+
+Return ONLY the JSON object. No markdown, no commentary, no caveats outside the JSON.`
+}

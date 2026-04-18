@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Zap, ChevronDown } from 'lucide-react'
+import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 import { LOCALES, LOCALE_LABELS } from '@/lib/i18n/translations'
 import { useState, useRef, useEffect } from 'react'
@@ -67,8 +67,22 @@ export default function Navbar({ credits }: NavbarProps) {
             </span>
           )}
 
-          <Link href="/generate" className="btn-primary text-sm py-2">
-            {t('nav.generate')}
+          <div className="hidden sm:flex items-center gap-1">
+            <Link href="/optimize" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <FileSearch size={13} /> Optimize
+            </Link>
+            <Link href="/analyze" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <Star size={13} /> Reviews
+            </Link>
+            <Link href="/compete" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <Swords size={13} /> Compete
+            </Link>
+            <Link href="/bulk" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <UploadCloud size={13} /> Bulk
+            </Link>
+          </div>
+          <Link href="/generate" className="btn-primary text-sm py-2 flex items-center gap-1.5">
+            <Sparkles size={14} /> {t('nav.generate')}
           </Link>
 
           <button onClick={signOut}

@@ -279,3 +279,182 @@ ${p.schema}
 
 Return ONLY the JSON object. No markdown, no commentary, no caveats outside the JSON.`
 }
+
+// ─── Optimizer Mode ───────────────────────────────────────────────────────────
+// User pastes existing listing text → AI analyzes weaknesses and rewrites it.
+
+export function buildOptimizePrompt(
+  platform: string,
+  language: string,
+  existingListing: string,
+  tone?: string
+): string {
+  const p = PLATFORMS[platform] ?? PLATFORMS.general
+  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+
+  return `You are a world-class e-commerce listing optimizer specializing in ${p.name}. You will analyze an existing product listing, identify every weakness, and rewrite it to maximize both search ranking and conversion rate.
+
+## Existing Listing to Optimize
+\`\`\`
+${existingListing.slice(0, 4000)}
+\`\`\`
+
+## Optimization Process
+1. AUDIT: Identify weaknesses in the existing listing:
+   - Vague or generic language ("high quality", "great product")
+   - Missing keywords or poor keyword placement
+   - Weak or missing benefit statements
+   - Unaddressed buyer objections
+   - Poor structure or formatting for the platform
+   - Missing trust signals (certifications, specs, materials)
+
+2. EXTRACT: Pull out all accurate product facts from the existing listing (product name, real features, specs, brand). Keep ONLY verified information — never invent new claims.
+
+3. REWRITE: Produce a completely optimized listing using the extracted facts, applying all platform best practices and buyer psychology principles.
+
+## Platform Strategy
+${p.instructions}
+
+${BUYER_PSYCHOLOGY}
+
+${COMPETITIVE_ANGLE}
+
+${FORBIDDEN_PHRASES}
+
+## Tone
+${t}
+
+## Rules
+- Keep ALL accurate product information from the original
+- Do NOT add specifications, materials, or features not mentioned in the original
+- Rewrite everything else: structure, language, keywords, benefit framing
+- Write in ${language}
+
+## Output Format
+${p.schema}
+
+Return ONLY the JSON object. No commentary, no audit notes, no explanation outside JSON.`
+}
+
+// ─── Review Analyzer ──────────────────────────────────────────────────────────
+// User pastes buyer reviews → AI extracts pain points and rewrites listing to close them.
+
+export function buildReviewAnalyzePrompt(
+  platform: string,
+  language: string,
+  reviews: string,
+  existingListing?: string,
+  tone?: string
+): string {
+  const p = PLATFORMS[platform] ?? PLATFORMS.general
+  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+
+  return `You are a conversion rate expert and e-commerce copywriter specializing in ${p.name}. You use real buyer reviews to write listings that speak directly to what buyers actually want and fear.
+
+## Buyer Reviews to Analyze
+\`\`\`
+${reviews.slice(0, 5000)}
+\`\`\`
+
+${existingListing ? `## Existing Listing (to improve)\n\`\`\`\n${existingListing.slice(0, 2000)}\n\`\`\`` : '## Task\nWrite a complete new listing for this product based on the reviews.'}
+
+## Analysis Process
+1. EXTRACT from reviews:
+   - Top 3-5 PAIN POINTS buyers mention (what problems they had, what they struggled with)
+   - Top 3-5 DELIGHTS buyers love (what exceeded expectations)
+   - Common PRE-PURCHASE FEARS (what they were worried about before buying)
+   - EXACT PHRASES buyers use to describe the product (mirror this language in the listing)
+   - WHO is buying this (demographics, use cases, contexts mentioned)
+
+2. WRITE a listing that:
+   - Opens by naming the exact problem buyers come to solve
+   - Uses buyer's own language (not marketing-speak)
+   - Addresses each pre-purchase fear directly as a benefit or reassurance
+   - Leads with delights as proof points with specifics
+   - Makes the reader feel "this listing was written FOR me"
+
+## Platform Strategy
+${p.instructions}
+
+${BUYER_PSYCHOLOGY}
+
+${FORBIDDEN_PHRASES}
+
+## Tone
+${t}
+
+## Rules
+- Keep only accurate product facts from reviews and existing listing
+- Use real buyer language — phrases they actually used
+- Write in ${language}
+
+## Output Format
+${p.schema}
+
+Return ONLY the JSON object. No commentary outside JSON.`
+}
+
+// ─── Competitor Mode ──────────────────────────────────────────────────────────
+// User pastes competitor listing → AI writes a superior counter-positioned listing.
+
+export function buildCompetitorPrompt(
+  platform: string,
+  language: string,
+  competitorListing: string,
+  yourProduct?: string,
+  tone?: string
+): string {
+  const p = PLATFORMS[platform] ?? PLATFORMS.general
+  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+
+  return `You are a world-class competitive positioning strategist and e-commerce copywriter specializing in ${p.name}. You analyze competitor listings to write a definitively superior counter-positioned listing.
+
+## Competitor Listing to Beat
+\`\`\`
+${competitorListing.slice(0, 4000)}
+\`\`\`
+
+${yourProduct ? `## Your Product Details\n${yourProduct.slice(0, 1000)}` : '## Your Product\nAssume your product is in the same category. Use the competitor analysis to find the positioning gap and write the ideal counter-listing.'}
+
+## Competitive Analysis Process
+1. AUDIT their listing:
+   - What positioning angle are they using?
+   - What buyer segment are they targeting?
+   - What are their 3 weakest points? (vague claims, missed benefits, weak keywords, poor structure)
+   - What have they completely missed? (use cases, audience segments, features, objections)
+   - What tone and language are they using?
+
+2. FIND THE GAP:
+   - Identify the counter-positioning angle that makes YOUR listing the clearly superior choice
+   - Target the buyer segment they are ignoring or serving poorly
+   - Lead with the benefits they mentioned weakly or not at all
+
+3. WRITE a listing that:
+   - Targets the same buyer intent but with a stronger, more specific value proposition
+   - Addresses every objection their listing creates or leaves unanswered
+   - Uses stronger proof points (specific numbers, outcomes, use cases) where they used vague language
+   - Feels like the obviously smarter choice for an informed buyer
+   - Never mentions the competitor by name
+
+## Platform Strategy
+${p.instructions}
+
+${BUYER_PSYCHOLOGY}
+
+${COMPETITIVE_ANGLE}
+
+${FORBIDDEN_PHRASES}
+
+## Tone
+${t}
+
+## Rules
+- Only include accurate product information (from your product details or reasonable category assumptions)
+- Never name the competitor or their brand
+- Write in ${language}
+
+## Output Format
+${p.schema}
+
+Return ONLY the JSON object. No commentary outside JSON.`
+}

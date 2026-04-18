@@ -7,6 +7,8 @@ import { CREDIT_PACKS, MONTHLY_PLANS } from '@/lib/nowpayments'
 import { Zap, History, ShoppingCart, CreditCard, Image as ImageIcon, ExternalLink } from 'lucide-react'
 import BuyCredits from './BuyCredits'
 import PaymentStatus from './PaymentStatus'
+import ReferralSection from './ReferralSection'
+import TelegramConnect from './TelegramConnect'
 
 function getGenerationTitle(g: any): string {
   const input = (g.input ?? {}) as Record<string, string>
@@ -112,6 +114,12 @@ export default async function DashboardPage() {
             </div>
           )}
         </div>
+
+        {/* Referral */}
+        <ReferralSection />
+
+        {/* Telegram */}
+        <TelegramConnect />
 
       </main>
     </>

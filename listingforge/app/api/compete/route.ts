@@ -1,0 +1,61 @@
+export const maxDuration = 120
+
+import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { checkRateLimit, retryAfterSeconds } from '@/lib/ratelimit'
+import { buildCompetitorPrompt } from '@/lib/prompts'
+import { NextResponse } from 'next/server'
+
+const VALID_PLATFORMS = new Set(['amazon', 'shopify', 'etsy', 'ebay', 'wildberries', 'general'])
+
+function sseEvent(data: object) {
+  return new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`)
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  if (!checkRateLimit(`compete:${user.id}`, 1, 10_000)) {
+    const wait = retryAfterSeconds(`compete:${user.id}`, 10_000)
+    return NextResponse.json({ error: `Wait ${wait}s`, retry_after: wait }, { status: 429 })
+  }
+
+  const admin = createAdminClient()
+  const { data: profile } = await admin.from('profiles').select('credits').eq('id', user.id).single()
+  if (!profile || profile.credits < 1) return NextResponse.json({ error: 'No credits' }, { status: 402 })
+
+  let body: any
+  try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
+
+  const { platform, language, competitorListing, yourProduct, tone } = body
+  if (!VALID_PLATFORMS.has(platform)) return NextResponse.json({ error: 'Invalid platform' }, { status: 400 })
+  if (!competitorListing?.trim()) return NextResponse.json({ error: 'competitorListing is required' }, { status: 400 })
+
+  const prompt = buildCompetitorPrompt(platform, language ?? 'English', competitorListing, yourProduct, tone)
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const enq = (d: object) => { try { controller.enqueue(sseEvent(d)) } catch {} }
+      const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+      try {
+        const stages = ['Analyzing competitor listing...', 'Finding positioning gaps...', 'Identifying their weaknesses...', 'Building counter-positioning strategy...', 'Writing your superior listing...']
+        const { default: OpenAI } = await import('openai')
+        const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+        const [res] = await Promise.all([
+          client.chat.completions.create({ model: 'gpt-4o', messages: [{ role: 'user', content: prompt }], response_format: { type: 'json_object' }, temperature: 0.75, max_tokens: 3000 }),
+          (async () => { for (const s of stages) { enq({ type: 'status', message: s }); await sleep(900) } })(),
+        ])
+        const output = JSON.parse(res.choices[0].message.content!)
+        await Promise.all([
+          admin.from('profiles').update({ credits: profile.credits - 1 }).eq('id', user.id),
+          admin.from('generations').insert({ user_id: user.id, platform, language: language ?? 'English', mode: 'competitor', credits_used: 1, input: { competitor: competitorListing.slice(0, 300) }, output }),
+        ])
+        enq({ type: 'result', output, credits_left: profile.credits - 1 })
+      } catch (e: any) { enq({ type: 'error', error: e.message }) }
+      finally { controller.close() }
+    },
+  })
+
+  return new Response(stream, { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' } })
+}

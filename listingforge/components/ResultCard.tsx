@@ -3,6 +3,43 @@ import { useState } from 'react'
 import { Copy, Check, ChevronRight, Tag, Image as ImageIcon, Loader2, Download, X } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
+// ─── Export helpers ───────────────────────────────────────────────────────────
+
+function resultToText(result: Record<string, any>): string {
+  return Object.entries(result)
+    .filter(([k]) => k \!== 'title_variants')
+    .map(([k, v]) => {
+      const label = k.toUpperCase().replace(/_/g, ' ')
+      if (Array.isArray(v)) return `${label}\n${v.join('\n')}`
+      if (v && typeof v === 'object') return `${label}\n${Object.entries(v).map(([a, b]) => `${a}: ${b}`).join('\n')}`
+      return `${label}\n${v}`
+    })
+    .join('\n\n')
+}
+
+function resultToCsv(result: Record<string, any>): string {
+  const rows: string[][] = [['Field', 'Value']]
+  for (const [k, v] of Object.entries(result)) {
+    if (k === 'title_variants') continue
+    if (Array.isArray(v)) {
+      v.forEach((item, i) => rows.push([`${k}_${i + 1}`, String(item)]))
+    } else if (v && typeof v === 'object') {
+      Object.entries(v).forEach(([a, b]) => rows.push([`${k}_${a}`, String(b)]))
+    } else {
+      rows.push([k, String(v ?? '')])
+    }
+  }
+  return rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
+}
+
+function downloadFile(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename; a.click()
+  URL.revokeObjectURL(url)
+}
+
 function useCopy(text: string) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
@@ -260,11 +297,23 @@ export default function ResultCard({ result, platform: _ }: Props) {
 
   return (
     <div className="card space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <h2 className="font-semibold text-white">{t('result.title')}</h2>
-        <button onClick={copyAll} className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">
-          <Copy size={13} /> {t('result.copyall')}
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={copyAll} className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">
+            <Copy size={13} /> {t('result.copyall')}
+          </button>
+          <button
+            onClick={() => downloadFile(resultToText(result), 'listing.txt', 'text/plain')}
+            className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">
+            <Download size={13} /> TXT
+          </button>
+          <button
+            onClick={() => downloadFile(resultToCsv(result), 'listing.csv', 'text/csv')}
+            className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5">
+            <Download size={13} /> CSV
+          </button>
+        </div>
       </div>
 
       {title && (

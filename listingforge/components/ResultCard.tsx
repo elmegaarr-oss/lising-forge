@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n/context'
 
 function resultToText(result: Record<string, any>): string {
   return Object.entries(result)
-    .filter(([k]) => k \!== 'title_variants')
+    .filter(([k]) => k !== 'title_variants')
     .map(([k, v]) => {
       const label = k.toUpperCase().replace(/_/g, ' ')
       if (Array.isArray(v)) return `${label}\n${v.join('\n')}`

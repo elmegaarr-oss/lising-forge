@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: 'Listing Optimizer — ListingForge' 
 export default async function OptimizePage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (\!user) redirect('/login')
+  if (!user) redirect('/login')
 
   const admin = createAdminClient()
   const { data: profile } = await admin.from('profiles').select('credits').eq('id', user.id).single()

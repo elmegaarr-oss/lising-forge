@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Competitor Beater — ListingForge' 
 export default async function Page() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (\!user) redirect('/login')
+  if (!user) redirect('/login')
   const admin = createAdminClient()
   const { data: profile } = await admin.from('profiles').select('credits').eq('id', user.id).single()
   return (

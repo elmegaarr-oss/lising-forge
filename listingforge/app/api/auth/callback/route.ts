@@ -25,5 +25,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/dashboard`)
+  // Always redirect to the real app URL, not whatever domain the callback arrived on
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || origin
+  return NextResponse.redirect(`${siteUrl}/dashboard`)
 }

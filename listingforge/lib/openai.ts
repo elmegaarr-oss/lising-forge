@@ -1,9 +1,9 @@
 /**
  * AI Generation Module
- * Text: gpt-4o (highest quality)
- * Vision: gpt-4o (image→listing)
- * Image gen: dall-e-3 (listing→product image)
- * Fallback: Ollama (set AI_PROVIDER=ollama for local dev)
+ * Text:    gpt-4o   — highest quality, platform-tuned temperature
+ * Vision:  gpt-4o   — image→listing
+ * Image:   dall-e-3 — listing→product photo
+ * Fallback: Ollama  — set AI_PROVIDER=ollama for local dev
  */
 
 const AI_PROVIDER = process.env.AI_PROVIDER || 'openai'
@@ -26,21 +26,28 @@ export async function generateListing(
   input: Record<string, string>,
   onProgress?: ProgressCallback
 ) {
-  const { buildPrompt } = await import('./prompts')
+  const { buildPrompt, getPlatformTemperature } = await import('./prompts')
+  const { validateAndRepair } = await import('./validation')
+
   const prompt = buildPrompt(platform, language, input)
+  const temperature = getPlatformTemperature(platform)
+
   if (AI_PROVIDER === 'ollama') return generateWithOllama(prompt, onProgress)
-  return generateWithOpenAI(prompt)
+
+  const raw = await generateWithOpenAI(prompt, temperature)
+  const { data } = validateAndRepair(platform, raw)
+  return data
 }
 
-async function generateWithOpenAI(prompt: string) {
+async function generateWithOpenAI(prompt: string, temperature = 0.75) {
   const client = getOpenAIClient()
   try {
     const res = await client.chat.completions.create({
-      model: 'gpt-4o',
-      messages: [{ role: 'user', content: prompt }],
+      model:           'gpt-4o',
+      messages:        [{ role: 'user', content: prompt }],
       response_format: { type: 'json_object' },
-      temperature: 0.75,
-      max_tokens: 3000,
+      temperature,
+      max_tokens:      3000,
     })
     const content = res.choices[0].message.content
     if (!content) throw new Error('OpenAI returned empty response')
@@ -63,13 +70,16 @@ export async function generateListingFromImage(
   imageMediaType: string,
   input: Record<string, string>
 ) {
-  const { buildImagePrompt } = await import('./prompts')
-  const prompt = buildImagePrompt(platform, language, input)
-  const client = getOpenAIClient()
+  const { buildImagePrompt, getPlatformTemperature } = await import('./prompts')
+  const { validateAndRepair } = await import('./validation')
+
+  const prompt      = buildImagePrompt(platform, language, input)
+  const temperature = getPlatformTemperature(platform)
+  const client      = getOpenAIClient()
 
   try {
     const res = await client.chat.completions.create({
-      model: 'gpt-4o',
+      model:      'gpt-4o',
       max_tokens: 3000,
       messages: [{
         role: 'user',
@@ -79,11 +89,13 @@ export async function generateListingFromImage(
         ],
       }],
       response_format: { type: 'json_object' },
-      temperature: 0.75,
+      temperature,
     })
     const content = res.choices[0].message.content
     if (!content) throw new Error('OpenAI Vision returned empty response')
-    return JSON.parse(content)
+    const raw = JSON.parse(content)
+    const { data } = validateAndRepair(platform, raw)
+    return data
   } catch (error: any) {
     let msg = `OpenAI Vision error: ${error.message}`
     if (error?.status === 429) msg = 'OpenAI rate limit exceeded, try again in a minute'
@@ -101,18 +113,17 @@ export async function generateProductImage(
 ): Promise<string> {
   const client = getOpenAIClient()
 
-  // Build a concise DALL-E prompt from listing data
   const shortDesc = productDescription.slice(0, 300).replace(/\n/g, ' ')
   const dallePrompt = `Professional e-commerce product photo: ${productTitle}. ${shortDesc}. White background, studio lighting, high-resolution, sharp focus, photorealistic, commercial photography style. No text, no watermarks, no people.`
 
   try {
     const res = await client.images.generate({
-      model: 'dall-e-3',
-      prompt: dallePrompt,
-      n: 1,
-      size: '1024x1024',
+      model:   'dall-e-3',
+      prompt:  dallePrompt,
+      n:       1,
+      size:    '1024x1024',
       quality: 'standard',
-      style: 'natural',
+      style:   'natural',
     })
     const url = res.data?.[0]?.url
     if (!url) throw new Error('DALL-E 3 returned no image URL')
@@ -137,10 +148,10 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
     let res: Response
     try {
       res = await fetch(`${OLLAMA_URL}/api/generate`, {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: true, format: 'json', options: { temperature: 0.75 } }),
+        signal:  controller.signal,
+        body:    JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: true, format: 'json', options: { temperature: 0.75 } }),
       })
     } finally { clearTimeout(timeout) }
 
@@ -177,6 +188,18 @@ async function generateWithOllama(prompt: string, onProgress?: ProgressCallback,
     if (!accumulated) throw new Error('Ollama returned empty response')
     try { return JSON.parse(accumulated) } catch {
       const m = accumulated.match(/\{[\s\S]*\}/)
+      if (m) { try { return JSON.parse(m[0]) } catch {} }
+      throw new Error('Failed to parse Ollama response as JSON')
+    }
+  } catch (error: any) {
+    const isNet = error.name === 'AbortError' || error.cause?.code === 'ECONNREFUSED'
+    if (isNet && attempt < MAX_ATTEMPTS) { await sleep(3000); return generateWithOllama(prompt, onProgress, attempt + 1) }
+    throw new Error(error.message || 'Ollama generation failed')
+  }
+}
+
+function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
+
       if (m) { try { return JSON.parse(m[0]) } catch {} }
       throw new Error('Failed to parse Ollama response as JSON')
     }

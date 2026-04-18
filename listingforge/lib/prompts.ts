@@ -1,3 +1,5 @@
+// ─── Tone guides ──────────────────────────────────────────────────────────────
+
 const TONE_GUIDE: Record<string, string> = {
   professional: 'authoritative, precise, trust-building tone. Focus on specs, reliability, proven results.',
   casual:       'friendly, conversational tone. Use "you", contractions, relatable everyday language.',
@@ -5,7 +7,142 @@ const TONE_GUIDE: Record<string, string> = {
   playful:      'energetic, enthusiastic tone. Use vivid imagery, enthusiasm, sensory words, memorable phrasing.',
 }
 
-// Forbidden phrases that kill conversion — instruct AI to avoid these
+// ─── Platform temperatures ────────────────────────────────────────────────────
+// Amazon/eBay SEO → precision → lower temp. Etsy/General creative → higher temp.
+
+const PLATFORM_TEMPERATURE: Record<string, number> = {
+  amazon:      0.60,
+  ebay:        0.65,
+  wildberries: 0.65,
+  shopify:     0.75,
+  general:     0.75,
+  etsy:        0.85,
+}
+
+export function getPlatformTemperature(platform: string): number {
+  return PLATFORM_TEMPERATURE[platform] ?? 0.75
+}
+
+// ─── Category-aware strategies ────────────────────────────────────────────────
+// Injected when category is detected. Adds field-specific rules on top of
+// the platform strategy. ~80 tokens each, big quality lift for category-specific listings.
+
+const CATEGORY_STRATEGIES: Record<string, string> = {
+  electronics: `ELECTRONICS — CATEGORY-SPECIFIC RULES:
+- Compatibility first: list exact devices/OS/protocols this works with (model numbers if known)
+- Specs are trust signals: wattage, speed, capacity, dimensions, protocol version (USB-C 3.2 Gen 2 beats "fast USB")
+- Address the #1 fear: "will it actually work with my device?" — answer it explicitly
+- Certifications (CE, FCC, RoHS, MFi, UL) are purchase unlockers, not footnotes — put them in bullets
+- Warranty is a price-war differentiator — mention it specifically (24-month > "warranty included")`,
+
+  clothing: `APPAREL — CATEGORY-SPECIFIC RULES:
+- Size/fit context is the #1 purchase blocker: describe fit style (relaxed/fitted/oversized), note what size model wears and their measurements if available
+- Fabric feel converts: weight in gsm, texture description (brushed, ribbed, peached), stretch percentage
+- Care instructions belong in the listing — buyers fear shrinkage, color bleed; pre-empt it
+- Occasion versatility expands audience: "office → weekend → evening" opens 3 segments at once
+- Returns are the silent objection: acknowledge sizing uncertainty and direct to size chart explicitly`,
+
+  food: `FOOD & GROCERY — CATEGORY-SPECIFIC RULES:
+- Lead with taste/experience before ingredients — buyers want to imagine consuming the product
+- Dietary flags are search and filter gold: Vegan, Gluten-Free, Keto, Organic, Non-GMO, Kosher, Halal — list every applicable one
+- Origin story = premium perception: region/country, producer name, production method (cold-pressed, stone-ground, small-batch)
+- Serving suggestions and pairings expand perceived value and use cases
+- Shelf life and storage instructions reduce the "will it arrive fresh?" objection`,
+
+  tools: `TOOLS & HARDWARE — CATEGORY-SPECIFIC RULES:
+- Compatibility is purchase decision #1: exact fit specs — screw sizes, pipe diameters, chuck size, battery platform compatibility
+- Materials and build grade are the core differentiator: alloy grade, hardness rating, coating type, load/torque capacity with actual numbers
+- Safety certifications (CE, UL, ANSI, GS) are non-negotiable for commercial/professional buyers
+- Include precise dimensions and weight — buyers need to verify it fits their application or tool bag
+- Warranty length signals durability conviction — specific beats vague ("5-year warranty" > "quality guaranteed")`,
+
+  beauty: `BEAUTY & PERSONAL CARE — CATEGORY-SPECIFIC RULES:
+- Skin/hair type targeting in the first sentence: oily/dry/combination, fine/thick/curly — buyers self-select immediately
+- Hero ingredients with mechanism: not just "contains retinol" but "0.3% encapsulated retinol for overnight cell renewal without irritation"
+- Dermatologist/allergy/patch tested claims are purchase unlockers for sensitive-skin buyers
+- Sensory detail drives impulse purchase: scent profile (warm amber + white musk), texture (weightless gel-cream), finish (lit-from-within glow)
+- Routine placement: where does it fit in AM/PM routine? Buyers want to know`,
+
+  toys: `TOYS & KIDS — CATEGORY-SPECIFIC RULES:
+- Age range is filter #1 — put it in title AND first bullet with developmental stage context (not just "3+" but "ages 3-7, early STEM builders")
+- Safety certifications are non-negotiable: ASTM F963, EN71, CPSC compliance; BPA-free, non-toxic materials — address before any feature
+- Educational/developmental outcomes sell to parents: fine motor, spatial reasoning, creativity, STEM skills — name the skill, not just the activity
+- Gift-occasion framing in tags/keywords: "birthday gift 5 year old boy", "Christmas gift toddler girl" — parents search this way
+- Assembly time and adult supervision requirements manage expectations and reduce returns`,
+
+  home: `HOME & GARDEN — CATEGORY-SPECIFIC RULES:
+- Exact dimensions are the #1 purchase driver: L × W × H in both imperial and metric; weight capacity if furniture/storage
+- Material and maintenance answer "how long will it last and how much work is it?": solid wood vs. MDF, powder-coat vs. paint, UV-rated for outdoor
+- Style aesthetic compatibility: mid-century modern, Scandinavian minimal, industrial — helps buyer visualize in their space
+- Assembly: number of pieces, time estimate, tools required, note if instructions are included
+- Capacity/coverage specificity: sq ft of coverage, gallons per planting bag, number of people seated`,
+}
+
+const CATEGORY_KEYWORDS: Array<[RegExp, string]> = [
+  [/electron|phone|laptop|cable|charger|usb|battery|camera|speaker|headphone|earbud|tablet|smartwatch|monitor|keyboard|mouse|router|hub|adapter/i, 'electronics'],
+  [/cloth|shirt|dress|pants|jeans|jacket|coat|shoe|sneaker|boot|sock|hat|cap|hoodie|skirt|blouse|sweater|legging|apparel|wear|fashion/i, 'clothing'],
+  [/food|snack|drink|coffee|tea|chocolate|sauce|oil|vinegar|spice|herb|supplement|vitamin|protein|bar|cookie|candy|jam|honey|flour|pasta|rice/i, 'food'],
+  [/tool|drill|saw|wrench|hammer|screwdriver|plier|hardware|fastener|bolt|nut|screw|pipe|valve|sander|grinder|level|tape measure/i, 'tools'],
+  [/beauty|skin|face|hair|lipstick|mascara|foundation|serum|cream|lotion|shampoo|conditioner|perfume|cologne|makeup|cosmetic|moisturizer|toner/i, 'beauty'],
+  [/toy|game|puzzle|lego|doll|action figure|board game|kids|children|baby|infant|toddler|educational|playset|building block/i, 'toys'],
+  [/furniture|chair|desk|table|sofa|bed|lamp|rug|curtain|shelf|storage|garden|plant|pot|outdoor|pillow|cushion|vase|frame|decor/i, 'home'],
+]
+
+function detectCategory(input: Record<string, string>): string | null {
+  const text = `${input.category ?? ''} ${input.product_name ?? ''}`.toLowerCase()
+  for (const [pattern, category] of CATEGORY_KEYWORDS) {
+    if (pattern.test(text)) return category
+  }
+  return null
+}
+
+// ─── Few-shot quality examples ────────────────────────────────────────────────
+// Compact reference examples per platform — show the PATTERN, not a full listing.
+// ~120-200 tokens each. Proven to shift output quality from "good" to "excellent".
+
+const FEW_SHOT_EXAMPLES: Record<string, string> = {
+  amazon: `## QUALITY REFERENCE — Amazon (study the pattern, write your own)
+PRODUCT: 65W GaN USB-C 4-port charger
+GOOD TITLE:  "Anker 65W 4-Port USB-C Charging Station | GaN Fast Charger | MacBook Air/Pro, iPhone 15, iPad Pro, Galaxy S24"
+GOOD BULLET: "POWERS 4 DEVICES SIMULTANEOUSLY — 65W output splits via PowerIQ 4.0: MacBook Air charges at full 45W even while 3 phones top up at once; zero throttling under full load"
+WEAK BULLET: "High quality fast charger that can charge multiple devices at the same time"
+PATTERN: ALL CAPS LABEL (2-3 words) → specific number or mechanism → implicit objection resolved in same sentence.`,
+
+  etsy: `## QUALITY REFERENCE — Etsy (study the emotional feel)
+PRODUCT: Hand-poured lavender soy candle, 8oz, cotton wick
+GOOD FIRST LINE: "Close your eyes, breathe deep — this hand-poured lavender candle fills a room in under 3 minutes and burns clean for 55+ hours without a trace of soot."
+GOOD TITLE: "Lavender Soy Candle | Hand-Poured 8oz | Clean Cotton Wick | Aromatherapy Gift for Her | Relaxation Candle"
+WEAK TITLE: "Scented Candle Lavender Soy Hand Poured Natural Gift"
+PATTERN: First line = sensory + emotional + specific number. Title = what it IS + material + occasion/recipient + use case. Reads like a human wrote it.`,
+
+  shopify: `## QUALITY REFERENCE — Shopify (conversion-first)
+PRODUCT: Bamboo cutting board, 18×12 inch, juice groove, handle
+GOOD SHORT DESC: "The last cutting board you'll replace. This 18×12" end-grain bamboo self-heals surface scratches with use, protects knife edges 3× longer than plastic, and channels every drip through a deep juice groove — built for cooks who take their kitchen seriously."
+WEAK SHORT DESC: "Great bamboo cutting board for your kitchen. High quality material."
+PATTERN: Hook = bold transformation claim → specific proof with number → who it's for. No vague adjectives.`,
+
+  ebay: `## QUALITY REFERENCE — eBay (keyword density + factual trust)
+PRODUCT: Dyson V11 Absolute, refurbished, tested, all accessories
+GOOD TITLE: "Dyson V11 Absolute Cordless Vacuum | Refurbished | Tested Working | All Accessories | 90-Day Warranty"
+WEAK TITLE: "Dyson Vacuum Cleaner V11 Good Condition Used"
+PATTERN: Brand + Model (exact) + Condition + Trust Signal + What's Included. Every word is a search term or a trust builder. Zero adjectives like "great" or "nice".`,
+
+  wildberries: `## ЭТАЛОН КАЧЕСТВА — Wildberries
+ТОВАР: Городской рюкзак 30л, водонепроницаемый, USB-порт
+ХОРОШЕЕ НАЗВАНИЕ: "Рюкзак городской мужской 30л для ноутбука 15.6 водонепроницаемый с USB-портом чёрный"
+ХОРОШИЙ СТАРТ ОПИСАНИЯ: "Рюкзак, который не подведёт ни в дождь, ни в час пик. Водоотталкивающий нейлон 600D защищает ноутбук, а встроенный USB выносит зарядку телефона на лямку — никаких поисков кармана в метро."
+СЛАБЫЙ ВАРИАНТ: "Качественный рюкзак для всех ваших нужд, идеально подходит для работы и учёбы."
+ПАТТЕРН: Название = поисковый запрос покупателя (как он реально ищет). Первое предложение = конкретная ситуация + конкретная функция.`,
+
+  general: `## QUALITY REFERENCE — Universal standard
+GOOD OPENER: [Painful before state] → [product mechanism] → [specific outcome] → [who it's for]
+GOOD FEATURE: Lead with the outcome (not the feature) → add one proof point with a number or material → close with who benefits or what objection it resolves
+NEVER: "High quality product that is perfect for all your needs. Amazing value!"
+ALWAYS: Something a competitor listing of the same product COULD NOT COPY because it's too specific.`,
+}
+
+// ─── Forbidden phrases ────────────────────────────────────────────────────────
+
 const FORBIDDEN_PHRASES = `
 FORBIDDEN — never use these overused, vague, trust-destroying phrases:
 - "high quality" / "premium quality" / "top quality" (replace with specific material, grade, or test result)
@@ -17,7 +154,8 @@ FORBIDDEN — never use these overused, vague, trust-destroying phrases:
 - Generic filler openers like "Introducing..." / "Welcome to..." / "Are you looking for..."
 `
 
-// Buyer psychology framework injected into every prompt
+// ─── Buyer psychology ─────────────────────────────────────────────────────────
+
 const BUYER_PSYCHOLOGY = `
 BUYER PSYCHOLOGY — apply these principles:
 1. JTBD (Job-To-Be-Done): Every buyer hires a product to do a specific job in their life. Identify and name that job in your writing.
@@ -28,7 +166,8 @@ BUYER PSYCHOLOGY — apply these principles:
 6. Loss aversion: Where natural, mention what the buyer AVOIDS or SAVES (time, money, frustration, embarrassment) not just what they gain.
 `
 
-// Competitive differentiation angle
+// ─── Competitive angle ────────────────────────────────────────────────────────
+
 const COMPETITIVE_ANGLE = `
 COMPETITIVE DIFFERENTIATION:
 - Write as if 10 competitors sell this exact product. Your listing must answer "why THIS one?"
@@ -36,6 +175,8 @@ COMPETITIVE DIFFERENTIATION:
 - Do NOT list features competitors also have — lead with what makes THIS product distinctly better or different
 - If no differentiator is provided, create a positioning angle from the product's strongest feature combination
 `
+
+// ─── Platform configs ─────────────────────────────────────────────────────────
 
 const PLATFORMS: Record<string, { name: string; instructions: string; schema: string }> = {
   amazon: {
@@ -118,6 +259,8 @@ title 50-100 chars | title_variants: 2 strings | short_description 50-100 words 
   }
 }
 
+// ─── Field label map ──────────────────────────────────────────────────────────
+
 const FIELD_LABELS: Record<string, string> = {
   product_name:      'Product Name',
   brand_name:        'Brand',
@@ -138,16 +281,24 @@ function buildFieldList(input: Record<string, string>): string {
     .join('\n')
 }
 
+
+// ─── Main prompt builder ──────────────────────────────────────────────────────
+
 export function buildPrompt(
   platform: string,
   language: string,
   input: Record<string, string>
 ): string {
-  const p    = PLATFORMS[platform] ?? PLATFORMS.general
-  const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
-  const fields = buildFieldList(input)
+  const p          = PLATFORMS[platform] ?? PLATFORMS.general
+  const tone       = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const fields     = buildFieldList(input)
+  const category   = detectCategory(input)
+  const catStrategy = category ? `\n${CATEGORY_STRATEGIES[category]}\n` : ''
+  const fewShot    = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
   return `You are a world-class e-commerce copywriter specializing in ${p.name} marketplace optimization. Your listings consistently outperform competitors because you combine deep platform algorithm knowledge with buyer psychology mastery.
+
+${fewShot}
 
 ## Product Information
 ${fields || '  (no product details provided — infer from context and write the strongest possible listing)'}
@@ -157,7 +308,7 @@ ${tone}
 
 ## Platform Strategy
 ${p.instructions}
-
+${catStrategy}
 ${BUYER_PSYCHOLOGY}
 
 ${COMPETITIVE_ANGLE}
@@ -177,16 +328,21 @@ ${p.schema}
 Do not include any text outside the JSON object. Return only the JSON.`
 }
 
+// ─── Image prompt ─────────────────────────────────────────────────────────────
+
 export function buildImagePrompt(
   platform: string,
   language: string,
   input: Record<string, string>
 ): string {
-  const p    = PLATFORMS[platform] ?? PLATFORMS.general
-  const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
-  const extras = buildFieldList(input)
+  const p          = PLATFORMS[platform] ?? PLATFORMS.general
+  const tone       = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const extras     = buildFieldList(input)
+  const fewShot    = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
   return `You are a world-class e-commerce copywriter and product analyst specializing in ${p.name}. You can identify any product from a photo and write a listing that outranks and outconverts competitors.
+
+${fewShot}
 
 ## Task
 Analyze the product image with expert precision. Generate a complete, optimized ${p.name} listing based on what you observe in the image plus any seller notes provided.
@@ -229,17 +385,22 @@ Return ONLY the JSON object. No markdown, no commentary, no explanation outside 
 }
 
 // ─── Auto Mode ────────────────────────────────────────────────────────────────
-// User provides minimal input; AI infers everything and writes the ideal listing.
 
 export function buildAutoPrompt(
   platform: string,
   language: string,
   input: { product: string; notes?: string; tone?: string }
 ): string {
-  const p    = PLATFORMS[platform] ?? PLATFORMS.general
-  const tone = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const p        = PLATFORMS[platform] ?? PLATFORMS.general
+  const tone     = TONE_GUIDE[input.tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const fewShot  = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
+  const fakeInput = { product_name: input.product }
+  const category = detectCategory(fakeInput)
+  const catStrategy = category ? `\n${CATEGORY_STRATEGIES[category]}\n` : ''
 
   return `You are a world-class e-commerce product researcher and copywriter specializing in ${p.name}. You are given only a brief product description and must produce a complete, competition-ready listing entirely from your own expert knowledge of this product category.
+
+${fewShot}
 
 ## Product Input
 "${input.product.trim()}"
@@ -262,7 +423,7 @@ ${tone}
 
 ## Platform Strategy
 ${p.instructions}
-
+${catStrategy}
 ${BUYER_PSYCHOLOGY}
 
 ${COMPETITIVE_ANGLE}
@@ -281,7 +442,6 @@ Return ONLY the JSON object. No markdown, no commentary, no caveats outside the 
 }
 
 // ─── Optimizer Mode ───────────────────────────────────────────────────────────
-// User pastes existing listing text → AI analyzes weaknesses and rewrites it.
 
 export function buildOptimizePrompt(
   platform: string,
@@ -289,10 +449,13 @@ export function buildOptimizePrompt(
   existingListing: string,
   tone?: string
 ): string {
-  const p = PLATFORMS[platform] ?? PLATFORMS.general
-  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const p       = PLATFORMS[platform] ?? PLATFORMS.general
+  const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
   return `You are a world-class e-commerce listing optimizer specializing in ${p.name}. You will analyze an existing product listing, identify every weakness, and rewrite it to maximize both search ranking and conversion rate.
+
+${fewShot}
 
 ## Existing Listing to Optimize
 \`\`\`
@@ -337,7 +500,6 @@ Return ONLY the JSON object. No commentary, no audit notes, no explanation outsi
 }
 
 // ─── Review Analyzer ──────────────────────────────────────────────────────────
-// User pastes buyer reviews → AI extracts pain points and rewrites listing to close them.
 
 export function buildReviewAnalyzePrompt(
   platform: string,
@@ -346,10 +508,13 @@ export function buildReviewAnalyzePrompt(
   existingListing?: string,
   tone?: string
 ): string {
-  const p = PLATFORMS[platform] ?? PLATFORMS.general
-  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const p       = PLATFORMS[platform] ?? PLATFORMS.general
+  const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
   return `You are a conversion rate expert and e-commerce copywriter specializing in ${p.name}. You use real buyer reviews to write listings that speak directly to what buyers actually want and fear.
+
+${fewShot}
 
 ## Buyer Reviews to Analyze
 \`\`\`
@@ -395,7 +560,6 @@ Return ONLY the JSON object. No commentary outside JSON.`
 }
 
 // ─── Competitor Mode ──────────────────────────────────────────────────────────
-// User pastes competitor listing → AI writes a superior counter-positioned listing.
 
 export function buildCompetitorPrompt(
   platform: string,
@@ -404,10 +568,13 @@ export function buildCompetitorPrompt(
   yourProduct?: string,
   tone?: string
 ): string {
-  const p = PLATFORMS[platform] ?? PLATFORMS.general
-  const t = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const p       = PLATFORMS[platform] ?? PLATFORMS.general
+  const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
+  const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
   return `You are a world-class competitive positioning strategist and e-commerce copywriter specializing in ${p.name}. You analyze competitor listings to write a definitively superior counter-positioned listing.
+
+${fewShot}
 
 ## Competitor Listing to Beat
 \`\`\`

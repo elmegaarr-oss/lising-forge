@@ -48,11 +48,21 @@ export default function BuyCredits({ packs, plans }: Props) {
           </div>
         )}
 
+        {/* Crypto-only notice */}
+        <div className="flex items-start gap-2.5 rounded-lg border border-yellow-700/30 bg-yellow-900/10 px-4 py-3 text-sm">
+          <Bitcoin size={15} className="text-yellow-500 shrink-0 mt-0.5" />
+          <div>
+            <span className="text-yellow-300 font-medium">Cryptocurrency only</span>
+            <span className="text-yellow-600"> — card payments are coming soon. </span>
+            <span className="text-gray-500 text-xs">We accept USDT TRC-20 via NOWPayments. Credits are added within ~3 minutes of confirmation.</span>
+          </div>
+        </div>
+
         {/* Credit cost note */}
         <div className="flex flex-wrap gap-4 text-xs text-gray-500">
-          <span className="flex items-center gap-1"><Zap size={11} className="text-brand" /> 1 credit = 1 text listing</span>
-          <span className="flex items-center gap-1"><ImageIcon size={11} className="text-purple-400" /> 2 credits = 1 AI product image (DALL-E 3)</span>
-          <span className="flex items-center gap-1"><Bitcoin size={11} className="text-yellow-500" /> USDT TRC-20 · ~3 min confirmation</span>
+          <span className="flex items-center gap-1"><Zap size={11} className="text-brand" /> 1 credit = 1 listing</span>
+          <span className="flex items-center gap-1"><ImageIcon size={11} className="text-purple-400" /> 2 credits = 1 photo listing</span>
+          <span className="flex items-center gap-1"><Bitcoin size={11} className="text-yellow-500" /> USDT TRC-20 · ~3 min</span>
         </div>
 
         {/* Tabs */}
@@ -124,7 +134,7 @@ export default function BuyCredits({ packs, plans }: Props) {
         )}
 
         <p className="text-xs text-gray-600">
-          Credits added automatically after payment confirmation · Credits never expire · Renew monthly plans manually
+          Credits added automatically after confirmation · Credits never expire · Renew plans manually
         </p>
       </div>
     </>

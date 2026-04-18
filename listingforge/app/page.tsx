@@ -195,6 +195,9 @@ export default function LandingPage() {
         <p className="text-center text-xs text-gray-600 mt-4">
           Free plan includes 3 credits · No subscription required
         </p>
+        <p className="text-center text-xs text-gray-700 mt-2">
+          💳 Card payments coming soon · Currently accepting cryptocurrency (USDT TRC-20)
+        </p>
       </section>
 
       {/* Footer */}

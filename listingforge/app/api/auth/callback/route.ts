@@ -10,17 +10,40 @@ export async function GET(request: Request) {
     const supabase = await createClient()
     await supabase.auth.exchangeCodeForSession(code)
 
-    if (ref) {
+    const { data: { user } } = await supabase.auth.getUser()
+
+    // Referral bonus
+    if (user && ref && user.id !== ref) {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user && user.id !== ref) {
-          const admin = createAdminClient()
-          await admin.rpc('claim_referral', {
-            p_referrer_id: ref,
-            p_referred_id: user.id,
-          })
-        }
+        const admin = createAdminClient()
+        await admin.rpc('claim_referral', {
+          p_referrer_id: ref,
+          p_referred_id: user.id,
+        })
       } catch {}
+    }
+
+    // Welcome email - once per user on first confirmation
+    if (user?.email) {
+      try {
+        const admin = createAdminClient()
+        const { data: profile } = await admin
+          .from('profiles')
+          .select('welcome_sent')
+          .eq('id', user.id)
+          .single()
+
+        if (profile && !profile.welcome_sent) {
+          const { sendWelcomeEmail } = await import('@/lib/email')
+          await sendWelcomeEmail(user.email)
+          await admin
+            .from('profiles')
+            .update({ welcome_sent: true })
+            .eq('id', user.id)
+        }
+      } catch (e) {
+        console.error('[callback] welcome email error:', e)
+      }
     }
   }
 

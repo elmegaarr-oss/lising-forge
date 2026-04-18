@@ -19,7 +19,8 @@
     "@supabase/ssr": "^0.5",
     "openai": "^4",
     "clsx": "^2",
-    "lucide-react": "^0.383.0"
+    "lucide-react": "^0.383.0",
+    "resend": "^4"
   },
   "devDependencies": {
     "typescript": "^5",

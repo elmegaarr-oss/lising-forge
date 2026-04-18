@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords } from 'lucide-react'
+import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords, Clock, BarChart2 } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 import { LOCALES, LOCALE_LABELS } from '@/lib/i18n/translations'
 import { useState, useRef, useEffect } from 'react'
@@ -79,6 +79,12 @@ export default function Navbar({ credits }: NavbarProps) {
             </Link>
             <Link href="/bulk" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
               <UploadCloud size={13} /> Bulk
+            </Link>
+            <Link href="/history" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <Clock size={13} /> History
+            </Link>
+            <Link href="/score" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <BarChart2 size={13} /> Score
             </Link>
           </div>
           <Link href="/generate" className="btn-primary text-sm py-2 flex items-center gap-1.5">

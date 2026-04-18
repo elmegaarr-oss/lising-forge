@@ -443,6 +443,11 @@ Return ONLY the JSON object. No markdown, no commentary, no caveats outside the 
 
 // ─── Optimizer Mode ───────────────────────────────────────────────────────────
 
+
+// ─── Optimizer Mode ───────────────────────────────────────────────────────────
+// Returns: audit report + fully rewritten listing
+// Schema includes: audit (score_before, issues, strengths) + full platform listing
+
 export function buildOptimizePrompt(
   platform: string,
   language: string,
@@ -453,7 +458,12 @@ export function buildOptimizePrompt(
   const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
   const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
-  return `You are a world-class e-commerce listing optimizer specializing in ${p.name}. You will analyze an existing product listing, identify every weakness, and rewrite it to maximize both search ranking and conversion rate.
+  const platformSchema = p.schema
+    .replace(/Return ONLY valid JSON.*?\n/, '')
+    .replace(/^.*?{/, '{')
+    .split('\n')[0]
+
+  return `You are a world-class e-commerce listing auditor and optimizer specializing in ${p.name}. You analyze listings with the eye of a professional consultant and produce a full audit report PLUS a completely rewritten, optimized version.
 
 ${fewShot}
 
@@ -462,44 +472,69 @@ ${fewShot}
 ${existingListing.slice(0, 4000)}
 \`\`\`
 
-## Optimization Process
-1. AUDIT: Identify weaknesses in the existing listing:
-   - Vague or generic language ("high quality", "great product")
-   - Missing keywords or poor keyword placement
-   - Weak or missing benefit statements
-   - Unaddressed buyer objections
-   - Poor structure or formatting for the platform
-   - Missing trust signals (certifications, specs, materials)
+## Your Task — Two Parts
 
-2. EXTRACT: Pull out all accurate product facts from the existing listing (product name, real features, specs, brand). Keep ONLY verified information — never invent new claims.
+### PART 1 — AUDIT
+Score the existing listing on these 6 dimensions (0-100 each), then calculate overall score:
+- **Title quality**: keyword placement, length, structure, no forbidden words
+- **Bullet/content depth**: specificity, numbers, benefit vs feature ratio
+- **Language quality**: no vague phrases, buyer psychology, clarity
+- **SEO coverage**: keyword density, long-tail coverage, search intent match
+- **Trust signals**: certifications, specs, materials, warranty, social proof
+- **Completeness**: all required sections filled, descriptions long enough
 
-3. REWRITE: Produce a completely optimized listing using the extracted facts, applying all platform best practices and buyer psychology principles.
+For each issue found, write a SHORT specific action: "Replace 'high quality' with specific material name" not "improve language".
+
+### PART 2 — REWRITTEN LISTING
+Apply ALL audit findings. Rules:
+- Keep every accurate fact from original — do NOT invent specs or claims
+- Fill in all platform-required sections fully
+- Description minimum 300 words — no short descriptions
+- Every bullet 15-25 words with ALL CAPS label + specific proof + objection resolved
+- Write in ${language}
 
 ## Platform Strategy
 ${p.instructions}
 
 ${BUYER_PSYCHOLOGY}
 
-${COMPETITIVE_ANGLE}
-
 ${FORBIDDEN_PHRASES}
 
 ## Tone
 ${t}
 
-## Rules
-- Keep ALL accurate product information from the original
-- Do NOT add specifications, materials, or features not mentioned in the original
-- Rewrite everything else: structure, language, keywords, benefit framing
-- Write in ${language}
-
-## Output Format
-${p.schema}
-
-Return ONLY the JSON object. No commentary, no audit notes, no explanation outside JSON.`
+## Output Format — STRICT JSON
+Return ONLY valid JSON matching this exact structure:
+{
+  "audit": {
+    "score_before": <number 0-100>,
+    "score_after": <number 0-100, your rewrite should be 75+>,
+    "grade_before": <"A"|"B"|"C"|"D"|"F">,
+    "grade_after": <"A"|"B"|"C"|"D"|"F">,
+    "issues": [<string — each a specific actionable finding, 5-8 items>],
+    "strengths": [<string — what was already good, 2-4 items>],
+    "top_improvement": <string — the single highest-impact change you made>
+  },
+  "title": <string>,
+  "title_variants": [<string>, <string>],
+  "bullets": [<string x5 for amazon/ebay/wb>, or omit if platform doesn't use bullets],
+  "description": <string — minimum 300 words>,
+  "search_terms": <string — for amazon/ebay>,
+  "short_description": <string — for shopify/general>,
+  "meta_description": <string — for shopify>,
+  "tags": [<strings> — for shopify/etsy/general],
+  "materials": [<strings> — for etsy],
+  "specifics": {<key:value pairs> — for ebay},
+  "characteristics": {<key:value pairs> — for wildberries},
+  "keywords": [<strings> — for wildberries/general],
+  "condition_description": <string — for ebay>
+}
+Include only the fields relevant to ${p.name}. The "audit" object is ALWAYS required.
+Return only the JSON. No markdown, no text outside JSON.`
 }
 
 // ─── Review Analyzer ──────────────────────────────────────────────────────────
+// Returns: sentiment analysis + voice of customer + improved listing
 
 export function buildReviewAnalyzePrompt(
   platform: string,
@@ -512,31 +547,38 @@ export function buildReviewAnalyzePrompt(
   const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
   const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
-  return `You are a conversion rate expert and e-commerce copywriter specializing in ${p.name}. You use real buyer reviews to write listings that speak directly to what buyers actually want and fear.
+  return `You are a conversion rate expert, buyer psychology analyst, and e-commerce copywriter specializing in ${p.name}. You mine customer reviews for gold — finding the exact language, fears, and desires that make listings convert — and rewrite listings based on real buyer voice.
 
 ${fewShot}
 
-## Buyer Reviews to Analyze
+## Customer Reviews
 \`\`\`
 ${reviews.slice(0, 5000)}
 \`\`\`
 
-${existingListing ? `## Existing Listing (to improve)\n\`\`\`\n${existingListing.slice(0, 2000)}\n\`\`\`` : '## Task\nWrite a complete new listing for this product based on the reviews.'}
+${existingListing ? `## Existing Listing to Improve\n\`\`\`\n${existingListing.slice(0, 2000)}\n\`\`\`` : '## Task\nWrite a complete new listing for this product using insights from the reviews.'}
 
-## Analysis Process
-1. EXTRACT from reviews:
-   - Top 3-5 PAIN POINTS buyers mention (what problems they had, what they struggled with)
-   - Top 3-5 DELIGHTS buyers love (what exceeded expectations)
-   - Common PRE-PURCHASE FEARS (what they were worried about before buying)
-   - EXACT PHRASES buyers use to describe the product (mirror this language in the listing)
-   - WHO is buying this (demographics, use cases, contexts mentioned)
+## Your Task — Two Parts
 
-2. WRITE a listing that:
-   - Opens by naming the exact problem buyers come to solve
-   - Uses buyer's own language (not marketing-speak)
-   - Addresses each pre-purchase fear directly as a benefit or reassurance
-   - Leads with delights as proof points with specifics
-   - Makes the reader feel "this listing was written FOR me"
+### PART 1 — REVIEW ANALYSIS
+Extract everything a smart seller would want to know:
+- Sentiment split (% positive / neutral / negative) based on review tone
+- Top complaints with frequency: "Packaging damaged (8 mentions)" — be specific
+- Top praises with frequency: "Battery life exceeded expectations (12 mentions)"
+- Pre-purchase fears buyers express: what they were worried about before buying
+- Exact buyer phrases to mirror in the listing (3-5 real phrases from the reviews)
+- Who is buying: demographics, use cases, gifting patterns you can identify
+- The #1 return/complaint reason — what to address first in the listing
+
+### PART 2 — IMPROVED LISTING
+Write a listing that:
+- Opens by naming the exact pain or desire that drives buyers to this product
+- Mirrors buyer language from the reviews (not marketing-speak)
+- Turns every top complaint into a reassurance or feature highlight
+- Leads with the most-praised feature as the primary benefit
+- Makes the ideal buyer think "this was written for exactly my situation"
+- Minimum 300 words in description
+- Write in ${language}
 
 ## Platform Strategy
 ${p.instructions}
@@ -548,18 +590,39 @@ ${FORBIDDEN_PHRASES}
 ## Tone
 ${t}
 
-## Rules
-- Keep only accurate product facts from reviews and existing listing
-- Use real buyer language — phrases they actually used
-- Write in ${language}
-
-## Output Format
-${p.schema}
-
-Return ONLY the JSON object. No commentary outside JSON.`
+## Output Format — STRICT JSON
+Return ONLY valid JSON:
+{
+  "analysis": {
+    "sentiment": {"positive": <number 0-100>, "neutral": <number 0-100>, "negative": <number 0-100>},
+    "top_complaints": [<string with frequency, 3-5 items>],
+    "top_praises": [<string with frequency, 3-5 items>],
+    "buyer_fears": [<string — pre-purchase concerns, 2-4 items>],
+    "buyer_language": [<exact short phrase from reviews, 3-5 items>],
+    "who_is_buying": <string — 1-2 sentences describing buyer demographics and use cases>,
+    "top_return_reason": <string — #1 thing causing dissatisfaction or returns>,
+    "key_insight": <string — the single most valuable finding from this review set>
+  },
+  "title": <string>,
+  "title_variants": [<string>, <string>],
+  "bullets": [<string x5>],
+  "description": <string — minimum 300 words>,
+  "search_terms": <string>,
+  "short_description": <string — for shopify/general>,
+  "meta_description": <string — for shopify>,
+  "tags": [<strings>],
+  "materials": [<strings>],
+  "specifics": {<key:value>},
+  "characteristics": {<key:value>},
+  "keywords": [<strings>],
+  "condition_description": <string>
+}
+Include only fields relevant to ${p.name}. "analysis" is ALWAYS required.
+Return only the JSON. No text outside JSON.`
 }
 
 // ─── Competitor Mode ──────────────────────────────────────────────────────────
+// Returns: competitor weaknesses + positioning strategy + superior counter-listing
 
 export function buildCompetitorPrompt(
   platform: string,
@@ -572,36 +635,38 @@ export function buildCompetitorPrompt(
   const t       = TONE_GUIDE[tone ?? 'professional'] ?? TONE_GUIDE.professional
   const fewShot = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
 
-  return `You are a world-class competitive positioning strategist and e-commerce copywriter specializing in ${p.name}. You analyze competitor listings to write a definitively superior counter-positioned listing.
+  return `You are a world-class competitive positioning strategist and e-commerce copywriter specializing in ${p.name}. You reverse-engineer competitor listings to expose their weaknesses and build a definitively superior counter-positioned listing.
 
 ${fewShot}
 
-## Competitor Listing to Beat
+## Competitor Listing to Analyze
 \`\`\`
 ${competitorListing.slice(0, 4000)}
 \`\`\`
 
-${yourProduct ? `## Your Product Details\n${yourProduct.slice(0, 1000)}` : '## Your Product\nAssume your product is in the same category. Use the competitor analysis to find the positioning gap and write the ideal counter-listing.'}
+${yourProduct ? `## Your Product Details\n${yourProduct.slice(0, 1000)}` : '## Your Product\nYou are selling a comparable product in the same category. Use the competitive gap analysis to write the ideal counter-listing.'}
 
-## Competitive Analysis Process
-1. AUDIT their listing:
-   - What positioning angle are they using?
-   - What buyer segment are they targeting?
-   - What are their 3 weakest points? (vague claims, missed benefits, weak keywords, poor structure)
-   - What have they completely missed? (use cases, audience segments, features, objections)
-   - What tone and language are they using?
+## Your Task — Two Parts
 
-2. FIND THE GAP:
-   - Identify the counter-positioning angle that makes YOUR listing the clearly superior choice
-   - Target the buyer segment they are ignoring or serving poorly
-   - Lead with the benefits they mentioned weakly or not at all
+### PART 1 — COMPETITOR ANALYSIS
+Analyze their listing like a strategist:
+- Their positioning angle: what story are they telling, what buyer are they targeting?
+- Their 4-6 specific weaknesses: vague claims, thin bullets, missing keywords, unaddressed objections, poor title structure, missing sections
+- Buyer segments they are IGNORING or serving poorly
+- Keyword gaps: important search terms missing from their title/bullets
+- Their trust signals score: certifications, specs, warranty — what's missing?
+- Their conversion risks: what would make a buyer hesitate or click away?
 
-3. WRITE a listing that:
-   - Targets the same buyer intent but with a stronger, more specific value proposition
-   - Addresses every objection their listing creates or leaves unanswered
-   - Uses stronger proof points (specific numbers, outcomes, use cases) where they used vague language
-   - Feels like the obviously smarter choice for an informed buyer
-   - Never mentions the competitor by name
+### PART 2 — YOUR COUNTER-LISTING
+Write a listing that is demonstrably superior:
+- Position against their weaknesses — lead with what they ignored
+- Target the buyer segment they are underserving
+- Fill every keyword gap they left open
+- Use specific numbers where they used vague language
+- Address every objection they left unanswered
+- Minimum 300 words in description
+- Write in ${language}
+- Never mention the competitor by name
 
 ## Platform Strategy
 ${p.instructions}
@@ -615,13 +680,31 @@ ${FORBIDDEN_PHRASES}
 ## Tone
 ${t}
 
-## Rules
-- Only include accurate product information (from your product details or reasonable category assumptions)
-- Never name the competitor or their brand
-- Write in ${language}
-
-## Output Format
-${p.schema}
-
-Return ONLY the JSON object. No commentary outside JSON.`
+## Output Format — STRICT JSON
+Return ONLY valid JSON:
+{
+  "competitor_analysis": {
+    "their_positioning": <string — 1-2 sentences: what angle/audience they target>,
+    "weaknesses": [<string — specific, actionable finding, 4-6 items>],
+    "ignored_segments": [<string — buyer types they are missing, 2-3 items>],
+    "keyword_gaps": [<string — important terms missing from their listing, 3-6 items>],
+    "conversion_risks": [<string — things that would make buyers hesitate, 2-4 items>],
+    "your_angle": <string — your counter-positioning in one punchy sentence>
+  },
+  "title": <string>,
+  "title_variants": [<string>, <string>],
+  "bullets": [<string x5>],
+  "description": <string — minimum 300 words>,
+  "search_terms": <string>,
+  "short_description": <string>,
+  "meta_description": <string>,
+  "tags": [<strings>],
+  "materials": [<strings>],
+  "specifics": {<key:value>},
+  "characteristics": {<key:value>},
+  "keywords": [<strings>],
+  "condition_description": <string>
+}
+Include only fields relevant to ${p.name}. "competitor_analysis" is ALWAYS required.
+Return only the JSON. No text outside JSON.`
 }

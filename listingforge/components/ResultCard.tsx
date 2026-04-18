@@ -268,6 +268,270 @@ function GenerateImagePanel({ title, description }: { title: string; description
   )
 }
 
+
+// ─── Analysis panels ──────────────────────────────────────────────────────────
+
+function ScoreBar({ label, value, max = 100, color = '#6366f1' }: { label: string; value: number; max?: number; color?: string }) {
+  const pct = Math.round((value / max) * 100)
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-xs text-gray-400 w-24 shrink-0">{label}</span>
+      <div className="flex-1 h-2 bg-gray-800 rounded-full overflow-hidden">
+        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
+      </div>
+      <span className="text-xs text-gray-400 w-8 text-right">{value}</span>
+    </div>
+  )
+}
+
+function gradeColor(g: string) {
+  return g === 'A' ? '#22c55e' : g === 'B' ? '#84cc16' : g === 'C' ? '#eab308' : g === 'D' ? '#f97316' : '#ef4444'
+}
+
+function AuditPanel({ audit }: { audit: any }) {
+  const before = audit.score_before ?? 0
+  const after  = audit.score_after  ?? 0
+  const gb = audit.grade_before ?? (before >= 85 ? 'A' : before >= 70 ? 'B' : before >= 50 ? 'C' : before >= 30 ? 'D' : 'F')
+  const ga = audit.grade_after  ?? (after  >= 85 ? 'A' : after  >= 70 ? 'B' : after  >= 50 ? 'C' : after  >= 30 ? 'D' : 'F')
+
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-700/60 bg-gray-900/40 p-5">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+        📋 Listing Audit
+      </h3>
+
+      {/* Score comparison */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg bg-red-900/10 border border-red-700/20 p-3 text-center">
+          <p className="text-xs text-gray-500 mb-1">Before</p>
+          <p className="text-2xl font-bold text-white">{before}</p>
+          <p className="text-sm font-bold mt-0.5" style={{ color: gradeColor(gb) }}>{gb}</p>
+        </div>
+        <div className="rounded-lg bg-green-900/10 border border-green-700/20 p-3 text-center">
+          <p className="text-xs text-gray-500 mb-1">After</p>
+          <p className="text-2xl font-bold text-white">{after}</p>
+          <p className="text-sm font-bold mt-0.5" style={{ color: gradeColor(ga) }}>{ga}</p>
+        </div>
+      </div>
+
+      {/* Top improvement */}
+      {audit.top_improvement && (
+        <div className="flex items-start gap-2 rounded-lg bg-brand/5 border border-brand/20 px-3 py-2">
+          <span className="text-brand text-sm shrink-0">★</span>
+          <p className="text-sm text-gray-300">{audit.top_improvement}</p>
+        </div>
+      )}
+
+      {/* Issues */}
+      {audit.issues?.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-red-400 uppercase tracking-wide">Issues fixed</p>
+          {audit.issues.map((issue: string, i: number) => (
+            <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+              <span className="text-red-400 shrink-0 mt-0.5">✕</span> {issue}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Strengths */}
+      {audit.strengths?.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-green-400 uppercase tracking-wide">Already strong</p>
+          {audit.strengths.map((s: string, i: number) => (
+            <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+              <span className="text-green-400 shrink-0 mt-0.5">✓</span> {s}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReviewAnalysisPanel({ analysis }: { analysis: any }) {
+  const { sentiment, top_complaints, top_praises, buyer_fears, buyer_language, who_is_buying, top_return_reason, key_insight } = analysis
+  const pos = sentiment?.positive ?? 0
+  const neu = sentiment?.neutral  ?? 0
+  const neg = sentiment?.negative ?? 0
+
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-700/60 bg-gray-900/40 p-5">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">📊 Review Analysis</h3>
+
+      {/* Sentiment */}
+      {sentiment && (
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 uppercase tracking-wide">Sentiment</p>
+          <ScoreBar label="Positive" value={pos} color="#22c55e" />
+          <ScoreBar label="Neutral"  value={neu} color="#6b7280" />
+          <ScoreBar label="Negative" value={neg} color="#ef4444" />
+        </div>
+      )}
+
+      {/* Key insight */}
+      {key_insight && (
+        <div className="flex items-start gap-2 rounded-lg bg-brand/5 border border-brand/20 px-3 py-2">
+          <span className="text-brand shrink-0">💡</span>
+          <p className="text-sm text-gray-300">{key_insight}</p>
+        </div>
+      )}
+
+      {/* Who is buying */}
+      {who_is_buying && (
+        <div>
+          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Who's buying</p>
+          <p className="text-sm text-gray-300">{who_is_buying}</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Praises */}
+        {top_praises?.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-green-400 uppercase tracking-wide">Top praises</p>
+            {top_praises.map((p: string, i: number) => (
+              <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+                <span className="text-green-400 shrink-0">✓</span> {p}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Complaints */}
+        {top_complaints?.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-red-400 uppercase tracking-wide">Top complaints</p>
+            {top_complaints.map((c: string, i: number) => (
+              <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+                <span className="text-red-400 shrink-0">✕</span> {c}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Return reason */}
+      {top_return_reason && (
+        <div className="flex items-start gap-2 rounded-lg bg-orange-900/10 border border-orange-700/20 px-3 py-2">
+          <span className="text-orange-400 shrink-0">⚠</span>
+          <div>
+            <p className="text-xs text-orange-400 font-medium mb-0.5">#1 return/complaint reason</p>
+            <p className="text-sm text-gray-300">{top_return_reason}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Buyer fears */}
+      {buyer_fears?.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-yellow-400 uppercase tracking-wide">Pre-purchase fears addressed</p>
+          {buyer_fears.map((f: string, i: number) => (
+            <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+              <span className="text-yellow-400 shrink-0">→</span> {f}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Buyer language */}
+      {buyer_language?.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-blue-400 uppercase tracking-wide mb-2">Voice of customer — used in listing</p>
+          <div className="flex flex-wrap gap-1.5">
+            {buyer_language.map((phrase: string, i: number) => (
+              <span key={i} className="text-xs px-2.5 py-1 rounded-full bg-blue-900/20 border border-blue-700/30 text-blue-300">
+                "{phrase}"
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CompetitorAnalysisPanel({ data }: { data: any }) {
+  const { their_positioning, weaknesses, ignored_segments, keyword_gaps, conversion_risks, your_angle } = data
+
+  return (
+    <div className="space-y-4 rounded-xl border border-gray-700/60 bg-gray-900/40 p-5">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">⚔️ Competitor Analysis</h3>
+
+      {/* Your angle */}
+      {your_angle && (
+        <div className="flex items-start gap-2 rounded-lg bg-brand/5 border border-brand/20 px-3 py-2.5">
+          <span className="text-brand shrink-0">🎯</span>
+          <div>
+            <p className="text-xs text-brand font-medium mb-0.5 uppercase tracking-wide">Your counter-positioning</p>
+            <p className="text-sm text-white font-medium">{your_angle}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Their positioning */}
+      {their_positioning && (
+        <div>
+          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Their strategy</p>
+          <p className="text-sm text-gray-400">{their_positioning}</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Weaknesses */}
+        {weaknesses?.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-red-400 uppercase tracking-wide">Their weaknesses</p>
+            {weaknesses.map((w: string, i: number) => (
+              <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+                <span className="text-red-400 shrink-0">✕</span> {w}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Ignored segments */}
+        {ignored_segments?.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-green-400 uppercase tracking-wide">Segments you can own</p>
+            {ignored_segments.map((s: string, i: number) => (
+              <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+                <span className="text-green-400 shrink-0">→</span> {s}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Keyword gaps */}
+      {keyword_gaps?.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-yellow-400 uppercase tracking-wide mb-2">Keyword gaps — terms they missed</p>
+          <div className="flex flex-wrap gap-1.5">
+            {keyword_gaps.map((kw: string, i: number) => (
+              <span key={i} className="text-xs px-2.5 py-1 rounded-full bg-yellow-900/20 border border-yellow-700/30 text-yellow-300">
+                {kw}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Conversion risks */}
+      {conversion_risks?.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-orange-400 uppercase tracking-wide">Their conversion risks (you fixed these)</p>
+          {conversion_risks.map((r: string, i: number) => (
+            <div key={i} className="flex items-start gap-2 text-sm text-gray-300">
+              <span className="text-orange-400 shrink-0">⚠</span> {r}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface Props {
   result: Record<string, any>
   platform: string
@@ -281,7 +545,7 @@ export default function ResultCard({ result, platform: _, showImageGen = true }:
 
   const copyAll = () => {
     const lines = Object.entries(result)
-      .filter(([k]) => k !== 'title_variants')
+      .filter(([k]) => !['title_variants','audit','analysis','competitor_analysis'].includes(k))
       .map(([k, v]) => {
         const label = k.toUpperCase().replace(/_/g, ' ')
         if (Array.isArray(v)) return `${label}\n${v.join('\n')}`
@@ -291,9 +555,9 @@ export default function ResultCard({ result, platform: _, showImageGen = true }:
     navigator.clipboard.writeText(lines.join('\n\n'))
   }
 
-  const { title, title_variants, description, short_description, ...rest } = result
+  const { title, title_variants, description, short_description,
+          audit, analysis, competitor_analysis, ...rest } = result
 
-  // Find best description text for image generation
   const descriptionText = description ?? short_description ?? ''
 
   return (
@@ -317,11 +581,14 @@ export default function ResultCard({ result, platform: _, showImageGen = true }:
         </div>
       </div>
 
-      {title && (
-        <TitleSection title={title} variants={title_variants} />
-      )}
+      {/* Analysis panels — shown BEFORE the listing */}
+      {audit            && <AuditPanel audit={audit} />}
+      {analysis         && <ReviewAnalysisPanel analysis={analysis} />}
+      {competitor_analysis && <CompetitorAnalysisPanel data={competitor_analysis} />}
 
-      {/* Image generation panel — only for listings, not for analyze/compete results */}
+      {/* Listing content */}
+      {title && <TitleSection title={title} variants={title_variants} />}
+
       {title && showImageGen && (
         <>
           <div className="border-t border-gray-800/60" />
@@ -330,12 +597,10 @@ export default function ResultCard({ result, platform: _, showImageGen = true }:
         </>
       )}
 
-      {/* Short description if present */}
       {short_description && typeof short_description === 'string' && short_description.trim() && (
         <TextSection title="short_description" value={short_description} />
       )}
 
-      {/* Description if present */}
       {description && typeof description === 'string' && description.trim() && (
         <TextSection title="description" value={description} />
       )}

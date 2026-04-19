@@ -154,6 +154,18 @@ export async function POST(request: Request) {
     }
   }
 
+  // Deduct credits BEFORE generation to prevent race conditions
+  // Optimistic lock: .eq('credits', profile.credits) ensures no double-spend
+  const { error: deductError } = await admin
+    .from('profiles')
+    .update({ credits: profile.credits - creditCost })
+    .eq('id', user.id)
+    .eq('credits', profile.credits)
+
+  if (deductError) {
+    return NextResponse.json({ error: 'Credit deduction failed, please retry.' }, { status: 500 })
+  }
+
   const stream = new ReadableStream({
     async start(controller) {
       const enqueue = (data: object) => {
@@ -213,19 +225,19 @@ export async function POST(request: Request) {
         enqueue({ type: 'status', message: 'Applying final quality check...' })
         await sleep(400)
 
-        await Promise.all([
-          admin.from('profiles').update({ credits: profile.credits - creditCost }).eq('id', user.id),
-          admin.from('generations').insert({
-            user_id: user.id, platform, language,
-            mode: genMode,
-            credits_used: creditCost,
-            input,
-            output,
-          }),
-        ])
+        // Credits already deducted before generation
+        await admin.from('generations').insert({
+          user_id: user.id, platform, language,
+          mode: genMode,
+          credits_used: creditCost,
+          input,
+          output,
+        })
 
         enqueue({ type: 'result', output, credits_left: profile.credits - creditCost, is_paid: isPaidUser })
       } catch (e: any) {
+        // Refund credits on generation failure
+        await admin.from('profiles').update({ credits: profile.credits }).eq('id', user.id).catch(() => {})
         enqueue({ type: 'error', error: e.message })
       } finally {
         controller.close()

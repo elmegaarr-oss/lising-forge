@@ -25,6 +25,20 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient()
 
+  // Check if paid user — free trial users cannot use image generation
+  const { count: paidCount } = await admin
+    .from('payments')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', user.id)
+    .eq('status', 'completed')
+
+  if ((paidCount ?? 0) === 0) {
+    return NextResponse.json(
+      { error: 'Image generation is available for paid users only. Purchase credits to unlock it.' },
+      { status: 403 }
+    )
+  }
+
   // Check and deduct credits atomically
   const { data: profile } = await admin
     .from('profiles')

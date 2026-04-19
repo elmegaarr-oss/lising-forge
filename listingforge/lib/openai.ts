@@ -47,7 +47,7 @@ async function generateWithOpenAI(prompt: string, temperature = 0.75) {
       messages:        [{ role: 'user', content: prompt }],
       response_format: { type: 'json_object' },
       temperature,
-      max_tokens:      3000,
+      max_tokens:      4000,
     })
     const content = res.choices[0].message.content
     if (!content) throw new Error('OpenAI returned empty response')
@@ -80,7 +80,7 @@ export async function generateListingFromImage(
   try {
     const res = await client.chat.completions.create({
       model:      'gpt-4o',
-      max_tokens: 3000,
+      max_tokens: 4000,
       messages: [{
         role: 'user',
         content: [

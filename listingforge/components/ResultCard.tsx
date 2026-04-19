@@ -187,7 +187,7 @@ function TextSection({ title, value }: { title: string; value: string }) {
 }
 
 /** DALL-E 3 image generation panel */
-function GenerateImagePanel({ title, description }: { title: string; description?: string }) {
+function GenerateImagePanel({ title, description, isPaid }: { title: string; description?: string; isPaid?: boolean }) {
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -211,6 +211,24 @@ function GenerateImagePanel({ title, description }: { title: string; description
     }
   }
 
+  if (!isPaid) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+            <ImageIcon size={11} /> Product Image (DALL-E 3)
+          </h3>
+          <span className="text-xs px-3 py-1.5 rounded-lg border border-gray-700/50 text-gray-600 flex items-center gap-1.5 cursor-not-allowed">
+            🔒 Paid users only
+          </span>
+        </div>
+        <p className="text-xs text-gray-600 bg-gray-800/30 rounded-lg px-4 py-3 border border-gray-800">
+          Generate a professional product photo with DALL-E 3. Available after purchasing credits.
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -222,9 +240,9 @@ function GenerateImagePanel({ title, description }: { title: string; description
             onClick={generate}
             className="text-xs px-3 py-1.5 rounded-lg border border-gray-700 text-gray-400 hover:border-brand hover:text-brand transition-colors flex items-center gap-1.5">
             {state === 'done' ? (
-              <><ImageIcon size={12} /> Regenerate</>
+              <><ImageIcon size={12} /> Regenerate (2 credits)</>
             ) : (
-              <><ImageIcon size={12} /> Generate Image</>
+              <><ImageIcon size={12} /> Generate Image (2 credits)</>
             )}
           </button>
         )}
@@ -536,11 +554,12 @@ interface Props {
   result: Record<string, any>
   platform: string
   showImageGen?: boolean
+  isPaid?: boolean
 }
 
 const TAG_FIELDS = new Set(['tags', 'keywords', 'search_terms', 'materials'])
 
-export default function ResultCard({ result, platform: _, showImageGen = true }: Props) {
+export default function ResultCard({ result, platform: _, showImageGen = true, isPaid = false }: Props) {
   const { t } = useI18n()
 
   const copyAll = () => {
@@ -592,7 +611,7 @@ export default function ResultCard({ result, platform: _, showImageGen = true }:
       {title && showImageGen && (
         <>
           <div className="border-t border-gray-800/60" />
-          <GenerateImagePanel title={title} description={descriptionText} />
+          <GenerateImagePanel title={title} description={descriptionText} isPaid={isPaid} />
           <div className="border-t border-gray-800/60" />
         </>
       )}

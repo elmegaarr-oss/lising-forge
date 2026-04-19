@@ -8,20 +8,26 @@ const VALID_LANGUAGES = ['English','Russian','German','French','Spanish','Chines
 
 const HELP_TEXT = `*ListingForge Bot* 🤖
 
-Generate product listings right from Telegram.
+Generate product listings right from Telegram\\.
 
 *Commands:*
 /connect TOKEN — link your ListingForge account
-/platform PLATFORM — set default platform (amazon/shopify/etsy/ebay/wildberries/general)
-/language LANGUAGE — set language (English/Russian/German/French/Spanish)
-/status — show your account status
+/balance — check your credit balance
+/platform PLATFORM — set platform \\(amazon/shopify/etsy/ebay/wildberries/general\\)
+/language LANGUAGE — set language \\(English/Russian/German/French/Spanish/Chinese/Japanese/Arabic\\)
+/status — show account status & settings
 /help — show this message
 
 *Generate listing:*
-• Send a *photo* of your product → AI generates listing
-• Send *text* describing your product → AI generates listing
+• Send a *photo* of your product → AI generates listing \\(2 credits\\)
+• Send *text* describing your product → AI generates listing \\(1 credit\\)
+
+*Quick platform override in message:*
+"yoga mat for etsy in German" → uses etsy \\+ German for that message
 
 *Example:* "Stainless steel garlic press, dishwasher safe, for amazon"
+
+💳 Buy credits at [listingforge\\.xyz/dashboard](https://listingforge.xyz/dashboard)
 `
 
 function extractPlatformAndLanguage(text: string): { platform?: string; language?: string } {
@@ -117,6 +123,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
 
+  // ── /balance (alias) ──
+  if (text === '/balance') {
+    const { data: conn2 } = await admin.from('telegram_connections').select('user_id').eq('telegram_id', userId).single()
+    if (!conn2) { await sendMessage(chatId, '\u26a0\ufe0f Not connected. Use /connect TOKEN to link your account.'); return NextResponse.json({ ok: true }) }
+    const { data: prof2 } = await admin.from('profiles').select('credits').eq('id', conn2.user_id).single()
+    await sendMessage(chatId, `\ud83d\udcb3 *Your balance:* ${prof2?.credits ?? 0} credits\n\n[Buy more credits](https://listingforge.xyz/dashboard)`)
+    return NextResponse.json({ ok: true })
+  }
+
   // ── /status ──
   if (text === '/status') {
     const { data: conn } = await admin.from('telegram_connections').select('user_id, platform, language').eq('telegram_id', userId).single()
@@ -125,7 +140,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true })
     }
     const { data: profile } = await admin.from('profiles').select('credits').eq('id', conn.user_id).single()
-    await sendMessage(chatId, `*Your status:*\n💳 Credits: ${profile?.credits ?? 0}\n🏪 Platform: ${conn.platform}\n🌐 Language: ${conn.language}`)
+    await sendMessage(chatId, `*Your status:*\n💳 Credits: *${profile?.credits ?? 0}*\n\ud83c\udfea Platform: ${conn.platform}\n\ud83c\udf10 Language: ${conn.language}\n\nChange with /platform or /language\n[Buy credits](https://listingforge.xyz/dashboard)`)
     return NextResponse.json({ ok: true })
   }
 
@@ -154,7 +169,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
 
-  await sendMessage(chatId, `⏳ Generating ${platform} listing in ${language}...`)
+  // Pre-deduct credits with optimistic lock
+  const { error: deductErr } = await admin
+    .from('profiles')
+    .update({ credits: profile.credits - creditCost })
+    .eq('id', conn.user_id)
+    .eq('credits', profile.credits)
+
+  if (deductErr) {
+    await sendMessage(chatId, '❌ Failed to reserve credits. Please try again.')
+    return NextResponse.json({ ok: true })
+  }
+
+  await sendMessage(chatId, `⏳ Generating ${platform} listing in ${language}... (${creditCost} credit${creditCost > 1 ? 's' : ''})`)
 
   try {
     let output: any
@@ -175,8 +202,7 @@ export async function POST(request: Request) {
       })
     }
 
-    // Deduct credits
-    await admin.from('profiles').update({ credits: profile.credits - creditCost }).eq('id', conn.user_id)
+    // Credits already deducted; log generation
     await admin.from('generations').insert({
       user_id: conn.user_id, platform, language,
       mode: photo ? 'image' : 'text',
@@ -192,7 +218,9 @@ export async function POST(request: Request) {
     await sendMessage(chatId, `✅ Done! Credits remaining: ${remaining}`)
 
   } catch (e: any) {
-    await sendMessage(chatId, `❌ Generation failed: ${e.message}`)
+    // Refund on error
+    await admin.from('profiles').update({ credits: profile.credits }).eq('id', conn.user_id).catch(() => {})
+    await sendMessage(chatId, `❌ Generation failed: ${e.message}\nCredits refunded.`)
   }
 
   return NextResponse.json({ ok: true })

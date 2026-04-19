@@ -1,6 +1,6 @@
 'use client'
-import { useState } from 'react'
-import { Copy, Check, ChevronRight, Tag, Image as ImageIcon, Loader2, Download, X } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { Copy, Check, ChevronRight, Tag, Image as ImageIcon, Loader2, Download, X, Wand2, Upload } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
 // ─── Export helpers ───────────────────────────────────────────────────────────
@@ -286,6 +286,133 @@ function GenerateImagePanel({ title, description, isPaid }: { title: string; des
   )
 }
 
+
+
+/** Photo enhancement panel — rework product photo background/lighting via GPT-4o + DALL-E 3 */
+function EnhanceImagePanel({ isPaid }: { isPaid?: boolean }) {
+  const [state, setState]         = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [imageUrl, setImageUrl]   = useState<string | null>(null)
+  const [stylePrompt, setStyle]   = useState('')
+  const [preview, setPreview]     = useState<string | null>(null)
+  const [file, setFile]           = useState<File | null>(null)
+  const [error, setError]         = useState('')
+  const fileRef                   = useRef<HTMLInputElement>(null)
+
+  const handleFile = (f: File) => {
+    setFile(f)
+    const reader = new FileReader()
+    reader.onload = e => setPreview(e.target?.result as string)
+    reader.readAsDataURL(f)
+  }
+
+  const enhance = async () => {
+    if (!file) { setError('Upload a product photo first.'); return }
+    setState('loading'); setError(''); setImageUrl(null)
+    try {
+      const reader = new FileReader()
+      const b64: string = await new Promise((res, rej) => {
+        reader.onload = e => res((e.target?.result as string).split(',')[1])
+        reader.onerror = rej
+        reader.readAsDataURL(file)
+      })
+      const resp = await fetch('/api/enhance-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: b64, mimeType: file.type, stylePrompt }),
+      })
+      const data = await resp.json()
+      if (!resp.ok) { setError(data.error ?? 'Enhancement failed'); setState('error'); return }
+      setImageUrl(data.imageUrl)
+      setState('done')
+    } catch {
+      setError('Network error. Please try again.')
+      setState('error')
+    }
+  }
+
+  if (!isPaid) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+            <Wand2 size={11} /> Photo Enhancement
+          </h3>
+          <span className="text-xs px-3 py-1.5 rounded-lg border border-gray-700/50 text-gray-600 flex items-center gap-1.5 cursor-not-allowed">
+            🔒 Paid users only
+          </span>
+        </div>
+        <p className="text-xs text-gray-600 bg-gray-800/30 rounded-lg px-4 py-3 border border-gray-800">
+          Upload your product photo and AI reworks the background, lighting and staging. Available after purchasing credits.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+          <Wand2 size={11} /> Photo Enhancement
+        </h3>
+        {state !== 'loading' && (
+          <button type="button" onClick={enhance}
+            className="text-xs px-3 py-1.5 rounded-lg border border-gray-700 text-gray-400 hover:border-brand hover:text-brand transition-colors flex items-center gap-1.5">
+            <Wand2 size={12} /> {state === 'done' ? 'Re-enhance (2 credits)' : 'Enhance Photo (2 credits)'}
+          </button>
+        )}
+      </div>
+
+      {/* Upload zone */}
+      <div
+        onClick={() => fileRef.current?.click()}
+        className="border-2 border-dashed border-gray-700 hover:border-brand/50 rounded-xl p-4 cursor-pointer transition-colors flex items-center gap-4">
+        <input ref={fileRef} type="file" accept="image/*" className="hidden"
+          onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])} />
+        {preview ? (
+          <img src={preview} alt="preview" className="w-20 h-20 object-cover rounded-lg border border-gray-700 shrink-0" />
+        ) : (
+          <div className="w-20 h-20 rounded-lg border border-gray-700 bg-gray-800/50 flex items-center justify-center shrink-0">
+            <Upload size={20} className="text-gray-600" />
+          </div>
+        )}
+        <div>
+          <p className="text-sm text-gray-300">{file ? file.name : 'Click to upload product photo'}</p>
+          <p className="text-xs text-gray-600 mt-0.5">JPG, PNG, WEBP — max 20 MB</p>
+        </div>
+      </div>
+
+      <input value={stylePrompt} onChange={e => setStyle(e.target.value)}
+        placeholder="Style prompt (optional) — e.g. white studio, marble surface, soft warm light"
+        className="w-full bg-gray-800/50 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand" />
+
+      {state === 'loading' && (
+        <div className="flex items-center gap-3 bg-gray-800/30 rounded-lg px-4 py-6 border border-gray-800 justify-center">
+          <Loader2 size={18} className="animate-spin text-brand" />
+          <span className="text-sm text-gray-400">Enhancing photo, please wait…</span>
+        </div>
+      )}
+      {state === 'error' && (
+        <div className="flex items-center gap-2 bg-red-900/20 border border-red-800/40 rounded-lg px-4 py-3 text-sm text-red-400">
+          <X size={14} className="shrink-0" /> {error}
+        </div>
+      )}
+      {state === 'done' && imageUrl && (
+        <div className="space-y-2">
+          <div className="relative rounded-xl overflow-hidden border border-gray-700/50">
+            <img src={imageUrl} alt="enhanced" className="w-full object-cover rounded-xl" />
+          </div>
+          <p className="text-xs text-gray-600">
+            Enhanced photo is valid for ~60 minutes.{' '}
+            <a href={imageUrl} target="_blank" rel="noopener noreferrer"
+              className="text-brand hover:underline inline-flex items-center gap-1">
+              <Download size={11} /> Open full size
+            </a>
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // ─── Analysis panels ──────────────────────────────────────────────────────────
 
@@ -612,6 +739,8 @@ export default function ResultCard({ result, platform: _, showImageGen = true, i
         <>
           <div className="border-t border-gray-800/60" />
           <GenerateImagePanel title={title} description={descriptionText} isPaid={isPaid} />
+          <div className="border-t border-gray-800/60" />
+          <EnhanceImagePanel isPaid={isPaid} />
           <div className="border-t border-gray-800/60" />
         </>
       )}

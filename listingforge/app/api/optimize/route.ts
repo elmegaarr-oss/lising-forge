@@ -40,6 +40,16 @@ export async function POST(request: Request) {
 
   const prompt = buildOptimizePrompt(platform, language, existingListing, tone)
 
+  // Pre-deduct credits (optimistic lock — prevents race condition double-spend)
+  const { error: deductError } = await admin
+    .from('profiles')
+    .update({ credits: profile.credits - 1 })
+    .eq('id', user.id)
+    .eq('credits', profile.credits)
+  if (deductError) {
+    return NextResponse.json({ error: 'Credit deduction failed, please retry.' }, { status: 500 })
+  }
+
   const stream = new ReadableStream({
     async start(controller) {
       const enqueue = (data: object) => { try { controller.enqueue(sseEvent(data)) } catch {} }
@@ -77,8 +87,8 @@ export async function POST(request: Request) {
         if (!content) throw new Error('OpenAI returned empty response')
         const output = JSON.parse(content)
 
+        // Credits already deducted before stream
         await Promise.all([
-          admin.from('profiles').update({ credits: profile.credits - 1 }).eq('id', user.id),
           admin.from('generations').insert({
             user_id: user.id, platform, language,
             mode: 'optimize',
@@ -90,6 +100,7 @@ export async function POST(request: Request) {
 
         enqueue({ type: 'result', output, credits_left: profile.credits - 1 })
       } catch (e: any) {
+        await admin.from('profiles').update({ credits: profile.credits }).eq('id', user.id).catch(() => {})
         enqueue({ type: 'error', error: e.message })
       } finally {
         controller.close()

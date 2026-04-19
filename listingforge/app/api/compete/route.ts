@@ -34,6 +34,16 @@ export async function POST(request: Request) {
 
   const prompt = buildCompetitorPrompt(platform, language ?? 'English', competitorListing, yourProduct, tone)
 
+  // Pre-deduct credits (optimistic lock — prevents race condition double-spend)
+  const { error: deductError } = await admin
+    .from('profiles')
+    .update({ credits: profile.credits - 1 })
+    .eq('id', user.id)
+    .eq('credits', profile.credits)
+  if (deductError) {
+    return NextResponse.json({ error: 'Credit deduction failed, please retry.' }, { status: 500 })
+  }
+
   const stream = new ReadableStream({
     async start(controller) {
       const enq = (d: object) => { try { controller.enqueue(sseEvent(d)) } catch {} }
@@ -47,12 +57,16 @@ export async function POST(request: Request) {
           (async () => { for (const s of stages) { enq({ type: 'status', message: s }); await sleep(900) } })(),
         ])
         const output = JSON.parse(res.choices[0].message.content!)
+        // Credits already deducted before stream
         await Promise.all([
-          admin.from('profiles').update({ credits: profile.credits - 1 }).eq('id', user.id),
           admin.from('generations').insert({ user_id: user.id, platform, language: language ?? 'English', mode: 'competitor', credits_used: 1, input: { competitor: competitorListing.slice(0, 300) }, output }),
         ])
         enq({ type: 'result', output, credits_left: profile.credits - 1 })
-      } catch (e: any) { enq({ type: 'error', error: e.message }) }
+      } catch (e: any) {
+        // Refund on generation failure
+        await admin.from('profiles').update({ credits: profile.credits }).eq('id', user.id).catch(() => {})
+        enq({ type: 'error', error: e.message })
+      }
       finally { controller.close() }
     },
   })

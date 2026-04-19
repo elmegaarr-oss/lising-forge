@@ -4,9 +4,12 @@ import { Suspense } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { CREDIT_PACKS, MONTHLY_PLANS } from '@/lib/nowpayments'
-import { Zap, History, ShoppingCart, Image as ImageIcon, ExternalLink } from 'lucide-react'
+import { Zap, History, ShoppingCart, Image as ImageIcon, ExternalLink, Layers, MessageSquare, RefreshCw, GitBranch, FileSearch, Swords, BarChart2, Upload } from 'lucide-react'
 import BuyCredits from './BuyCredits'
+import ActivePaymentBanner from './ActivePaymentBanner'
+import PaymentHistory from './PaymentHistory'
 import PaymentStatus from './PaymentStatus'
+import PaymentRecovery from './PaymentRecovery'
 import ReferralSection from './ReferralSection'
 import TelegramConnect from './TelegramConnect'
 
@@ -24,7 +27,7 @@ export default async function DashboardPage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const [{ data: profile }, { data: generations }, { count: totalGenerations }] = await Promise.all([
+  const [{ data: profile }, { data: generations }, { count: totalGenerations }, { data: payments }] = await Promise.all([
     admin.from('profiles').select('credits').eq('id', user.id).single(),
     admin.from('generations')
       .select('id, platform, language, mode, input, credits_used, created_at')
@@ -34,6 +37,11 @@ export default async function DashboardPage() {
     admin.from('generations')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id),
+    admin.from('payments')
+      .select('id, package_id, amount_usd, credits, status, created_at, pay_currency')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(10),
   ])
 
   return (
@@ -44,6 +52,10 @@ export default async function DashboardPage() {
         <Suspense fallback={null}>
           <PaymentStatus />
         </Suspense>
+
+        <PaymentRecovery />
+
+        <ActivePaymentBanner />
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -84,6 +96,63 @@ export default async function DashboardPage() {
           </div>
         )}
 
+        {/* Quick-access tools */}
+        <div className="card">
+          <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
+            <Zap size={18} className="text-brand" /> Tools
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Link href="/generate"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <Zap size={20} className="text-brand" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Generate</span>
+              <span className="text-xs text-gray-600">1 credit</span>
+            </Link>
+            <Link href="/all-platforms"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <Layers size={20} className="text-brand" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">All Platforms</span>
+              <span className="text-xs text-gray-600">3 credits</span>
+            </Link>
+            <Link href="/optimize"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <FileSearch size={20} className="text-purple-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Optimize</span>
+              <span className="text-xs text-gray-600">1 credit</span>
+            </Link>
+            <Link href="/ab-variants"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <GitBranch size={20} className="text-purple-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">A/B Variants</span>
+              <span className="text-xs text-gray-600">2 credits</span>
+            </Link>
+            <Link href="/review-respond"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <MessageSquare size={20} className="text-green-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Review Respond</span>
+              <span className="text-xs text-gray-600">1 credit</span>
+            </Link>
+            <Link href="/seasonal"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <RefreshCw size={20} className="text-orange-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Seasonal</span>
+              <span className="text-xs text-gray-600">1 credit</span>
+            </Link>
+            <Link href="/compete"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <Swords size={20} className="text-red-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Compete</span>
+              <span className="text-xs text-gray-600">2 credits</span>
+            </Link>
+            <Link href="/score"
+              className="flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-700 hover:border-brand/50 hover:bg-brand/5 transition-all group text-center">
+              <BarChart2 size={20} className="text-blue-400" />
+              <span className="text-xs text-gray-300 group-hover:text-white font-medium">Score</span>
+              <span className="text-xs text-gray-600">free</span>
+            </Link>
+          </div>
+        </div>
+
         {/* Buy Credits */}
         <div className="card">
           <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
@@ -120,6 +189,9 @@ export default async function DashboardPage() {
             </div>
           )}
         </div>
+
+        {/* Payment History */}
+        <PaymentHistory payments={payments ?? []} />
 
         {/* Referral */}
         <ReferralSection />

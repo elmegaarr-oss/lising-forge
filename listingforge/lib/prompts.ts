@@ -984,3 +984,185 @@ ${t}
 Include only fields relevant to ${p.name}. "competitor_analysis" is ALWAYS required.
 Return only the JSON. No text outside JSON.`
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NEW FEATURE PROMPTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── 1. Review Response Generator ─────────────────────────────────────────────
+export function buildReviewResponsePrompt(
+  productName: string,
+  reviews: Array<{ stars: number; text: string }>,
+  language = 'English',
+  brandVoice?: string
+): string {
+  const reviewList = reviews.map((r, i) =>
+    `Review ${i + 1} (${r.stars}★): "${r.text.slice(0, 400)}"`
+  ).join('\n')
+
+  const voiceNote = brandVoice
+    ? `\nBrand voice / tone: ${brandVoice}`
+    : '\nBrand voice: professional, warm, solution-focused'
+
+  return `You are an expert e-commerce seller responding to customer reviews for "${productName}".
+Language: ${language}${voiceNote}
+
+RULES:
+- Thank reviewer by name if available, otherwise say "Thank you for your feedback"
+- 1-3 stars: acknowledge the issue, apologize sincerely, offer resolution (refund/replacement/support email)
+- 4-5 stars: thank, reinforce a specific detail they mentioned, invite them back
+- Never be defensive. Never argue. Never use generic templates.
+- Each response: 40-80 words. Specific to that review's content.
+- Do NOT mention competitor products or prices.
+
+Reviews to respond to:
+${reviewList}
+
+Return ONLY valid JSON:
+{
+  "responses": [
+    {
+      "review_index": <number 1-based>,
+      "stars": <number>,
+      "response": "<your response text>",
+      "sentiment": "positive" | "neutral" | "negative",
+      "action_required": <boolean — true if customer needs follow-up>
+    }
+  ],
+  "summary": "<1-2 sentence summary of main themes across all reviews>"
+}
+Return only the JSON. No text outside JSON.`
+}
+
+// ── 2. Seasonal / Campaign Refresh ───────────────────────────────────────────
+const SEASON_GUIDES: Record<string, string> = {
+  black_friday:    'Black Friday / Cyber Monday: urgency, deal-framing, "limited time", savings focus, bulk-buy angle',
+  christmas:       'Christmas / Holiday: gift angle, "perfect gift for", cozy/warm language, wish list, family, premium feel',
+  valentines:      "Valentine's Day: love, romance, 'for someone special', couple, thoughtful gift, limited edition feel",
+  back_to_school:  'Back to School: student, dorm, study, productivity, parents buying for kids, value for money',
+  summer:          'Summer: outdoor, travel, adventure, vacation, heat resistance, portability, fun',
+  spring:          'Spring / Easter: fresh start, renewal, outdoor, garden, family activities, gifting',
+  new_year:        'New Year: resolutions, self-improvement, fresh start, goals, productivity',
+  prime_day:       'Prime Day / Big Sale: deal, savings, limited stock, buy now, value-focused',
+  generic_sale:    'Sale / Promotion: discount angle, value, urgency, "shop now", savings headline',
+}
+
+export function buildSeasonalRefreshPrompt(
+  platform: string,
+  language: string,
+  existingListing: string,
+  season: string
+): string {
+  const guide = SEASON_GUIDES[season] ?? `${season} themed campaign`
+  const platformName = season.includes('amazon') ? 'Amazon' : platform
+
+  return `You are a top e-commerce copywriter doing a seasonal refresh of a product listing.
+Platform: ${platform} | Language: ${language}
+Season/Campaign: ${guide}
+
+ORIGINAL LISTING:
+${existingListing.slice(0, 3000)}
+
+TASK:
+Rewrite this listing with seasonal/campaign relevance while keeping all factual product info.
+- Title: add seasonal keyword naturally (don't force if it sounds odd)
+- Bullets: weave in seasonal use-cases and gifting angles for 2-3 bullets
+- Description: open with seasonal hook; close with seasonal CTA ("Order before Dec 20", "Perfect Black Friday deal", etc.)
+- Keywords: add 8-12 seasonal search terms buyers actually use
+- Keep all technical specs, dimensions, certifications unchanged
+- Do NOT invent features that don't exist in the original
+
+Return ONLY valid JSON matching the original listing structure.
+If original had bullets array, return bullets array.
+If original had characteristics, return characteristics.
+Add a "seasonal_note" field: brief explanation of changes made.
+Return only the JSON. No text outside JSON.`
+}
+
+// ── 3. A/B Strategic Variants ─────────────────────────────────────────────
+export function buildABVariantsPrompt(
+  platform: string,
+  language: string,
+  input: Record<string, string>
+): string {
+  const fields = Object.entries(input)
+    .filter(([, v]) => v?.trim())
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n')
+
+  return `You are a senior conversion strategist generating 3 distinct A/B test variants of a product listing for ${platform} in ${language}.
+
+Product info:
+${fields}
+
+Generate exactly 3 FULL listing variants with these distinct strategic angles:
+
+VARIANT A — "Technical Authority": Lead with specs, numbers, certifications. Buyer: analytical researcher.
+VARIANT B — "Lifestyle / Emotion": Lead with transformation and feeling. Buyer: aspirational, values identity.
+VARIANT C — "Value / Risk Reversal": Lead with price-per-value and guarantee. Buyer: price-conscious, skeptical.
+
+Each variant must be a COMPLETE listing (title, bullets x5, description 400-600 words, keywords).
+Each variant must feel distinctly different — not just minor rewording.
+
+Return ONLY valid JSON:
+{
+  "variant_a": {
+    "strategy": "<one sentence describing the angle>",
+    "target_buyer": "<who this variant speaks to>",
+    "title": "...",
+    "title_variants": ["...", "..."],
+    "bullets": ["...", "...", "...", "...", "..."],
+    "description": "...",
+    "keywords": ["..."]
+  },
+  "variant_b": { <same structure> },
+  "variant_c": { <same structure> }
+}
+Return only the JSON. No text outside JSON.`
+}
+
+// ── 4. Brand Voice Extractor ──────────────────────────────────────────────
+export function buildBrandVoicePrompt(listings: string[]): string {
+  const listingBlocks = listings
+    .slice(0, 3)
+    .map((l, i) => `--- Listing ${i + 1} ---\n${l.slice(0, 1000)}`)
+    .join('\n\n')
+
+  return `Analyze these existing product listings and extract the brand's unique voice and style.
+
+${listingBlocks}
+
+Identify:
+1. Tone (formal/casual/technical/emotional/playful/luxury)
+2. Sentence structure patterns (long/short, bullet style, use of dashes/colons)
+3. Vocabulary patterns (power words used, words avoided)
+4. Unique phrases or expressions the brand uses
+5. How they handle technical specs vs benefits
+6. Call-to-action style
+
+Return ONLY valid JSON:
+{
+  "tone": "<primary tone descriptor>",
+  "secondary_tone": "<secondary tone>",
+  "sentence_style": "<description>",
+  "vocabulary": {
+    "favored_words": ["..."],
+    "avoided_words": ["..."],
+    "signature_phrases": ["..."]
+  },
+  "spec_handling": "<how they present specs>",
+  "cta_style": "<CTA pattern>",
+  "summary": "<2-3 sentence brand voice description for AI prompt injection>",
+  "prompt_injection": "<ready-to-use brand voice instruction for AI, 1-2 sentences>"
+}
+Return only the JSON. No text outside JSON.`
+}
+
+// ── 5. All-Platforms Prompt Builder ──────────────────────────────────────
+export function buildAllPlatformsInput(input: Record<string, string>): string {
+  return Object.entries(input)
+    .filter(([, v]) => v?.trim())
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
+    .join('\n')
+}

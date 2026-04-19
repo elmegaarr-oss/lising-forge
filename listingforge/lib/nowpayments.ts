@@ -12,20 +12,23 @@ export interface CreditPackage {
   perCredit?: string
 }
 
-// One-time credit packs — improved pricing (more credits, same price)
+// One-time credit packs
 export const CREDIT_PACKS: CreditPackage[] = [
-  { id: 'starter',  credits: 15,   price: 3.99,   label: 'Starter',  type: 'pack', description: '15 listings',                perCredit: '$0.27' },
-  { id: 'pro',      credits: 60,   price: 14.99,  label: 'Pro',      type: 'pack', description: '60 listings',  badge: 'Popular', perCredit: '$0.25' },
-  { id: 'business', credits: 250,  price: 49.99,  label: 'Business', type: 'pack', description: '250 listings',               perCredit: '$0.20' },
-  { id: 'agency',   credits: 1200, price: 199.99, label: 'Agency',   type: 'pack', description: '1200 listings',              perCredit: '$0.17' },
+  { id: 'pack_5',   credits: 25,   price: 5,    label: 'Micro',    type: 'pack', description: '25 listings',                   perCredit: '$0.20' },
+  { id: 'pack_10',  credits: 55,   price: 10,   label: 'Starter',  type: 'pack', description: '55 listings',                   perCredit: '$0.18' },
+  { id: 'pack_15',  credits: 85,   price: 15,   label: 'Basic',    type: 'pack', description: '85 listings',    badge: 'Popular', perCredit: '$0.18' },
+  { id: 'pack_25',  credits: 150,  price: 25,   label: 'Growth',   type: 'pack', description: '150 listings',                  perCredit: '$0.17' },
+  { id: 'pack_50',  credits: 320,  price: 50,   label: 'Pro',      type: 'pack', description: '320 listings',  badge: 'Best value', perCredit: '$0.16' },
+  { id: 'pack_100', credits: 700,  price: 100,  label: 'Business', type: 'pack', description: '700 listings',                  perCredit: '$0.14' },
+  { id: 'pack_200', credits: 1600, price: 200,  label: 'Agency',   type: 'pack', description: '1600 listings',                 perCredit: '$0.13' },
 ]
 
 // Monthly credit plans
 // Image generation = 2 credits, text listing = 1 credit
 export const MONTHLY_PLANS: CreditPackage[] = [
-  { id: 'plan_basic',  credits: 75,  price: 14.99, label: 'Basic',  type: 'plan', description: '75 credits/mo · $0.20/ea' },
-  { id: 'plan_growth', credits: 250, price: 39.99, label: 'Growth', type: 'plan', description: '250 credits/mo · $0.16/ea', badge: 'Best value' },
-  { id: 'plan_agency', credits: 750, price: 99.99, label: 'Agency', type: 'plan', description: '750 credits/mo · $0.13/ea' },
+  { id: 'plan_basic',  credits: 85,  price: 15, label: 'Basic',  type: 'plan', description: '85 credits/mo · $0.18/ea' },
+  { id: 'plan_growth', credits: 320, price: 50, label: 'Growth', type: 'plan', description: '320 credits/mo · $0.16/ea', badge: 'Best value' },
+  { id: 'plan_agency', credits: 800, price: 100, label: 'Agency', type: 'plan', description: '800 credits/mo · $0.13/ea' },
 ]
 
 // Combined for payment routes

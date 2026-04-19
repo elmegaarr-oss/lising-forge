@@ -54,7 +54,7 @@ export default function BuyCredits({ packs, plans }: Props) {
           <div>
             <span className="text-yellow-300 font-medium">Cryptocurrency only</span>
             <span className="text-yellow-600"> — card payments are coming soon. </span>
-            <span className="text-gray-500 text-xs">We accept USDT TRC-20 via NOWPayments. Credits are added within ~3 minutes of confirmation.</span>
+            <span className="text-gray-500 text-xs">We accept USDT TRC-20 (Tron network). Credits are added automatically within 1–3 minutes of blockchain confirmation.</span>
           </div>
         </div>
 
@@ -112,7 +112,7 @@ export default function BuyCredits({ packs, plans }: Props) {
 
         {/* Credit Packs */}
         {tab === 'packs' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-3">
             {packs.map(pkg => (
               <div key={pkg.id}
                 className={`relative border rounded-xl p-4 text-center hover:border-brand transition-colors ${pkg.badge ? 'border-brand/40 bg-brand/5' : 'border-gray-700'}`}>

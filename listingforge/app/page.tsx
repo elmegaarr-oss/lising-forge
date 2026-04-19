@@ -133,10 +133,13 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 
 // ─── Pricing data ────────────────────────────────────────────────────────────
 const PACKS = [
-  { label: 'Starter',  credits: 15,   price: 3.99,   perCredit: '0.27' },
-  { label: 'Pro',      credits: 60,   price: 14.99,  perCredit: '0.25', highlight: true },
-  { label: 'Business', credits: 250,  price: 49.99,  perCredit: '0.20' },
-  { label: 'Agency',   credits: 1200, price: 199.99, perCredit: '0.17' },
+  { label: 'Micro',    credits: 25,   price: 5,    perCredit: '0.20' },
+  { label: 'Starter',  credits: 55,   price: 10,   perCredit: '0.18' },
+  { label: 'Basic',    credits: 85,   price: 15,   perCredit: '0.18', badge: 'Popular' },
+  { label: 'Growth',   credits: 150,  price: 25,   perCredit: '0.17' },
+  { label: 'Pro',      credits: 320,  price: 50,   perCredit: '0.16', badge: 'Best value', highlight: true },
+  { label: 'Business', credits: 700,  price: 100,  perCredit: '0.14' },
+  { label: 'Agency',   credits: 1600, price: 200,  perCredit: '0.13' },
 ]
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -327,16 +330,18 @@ export default function LandingPage() {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
           {PACKS.map(p => (
-            <div key={p.label} className={`card text-center relative ${p.highlight ? 'border-brand ring-1 ring-brand/50' : ''}`}>
-              {p.highlight && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] text-brand font-bold bg-gray-950 border border-brand/40 px-3 py-0.5 rounded-full whitespace-nowrap">
-                  MOST POPULAR
+            <div key={p.label} className={`card text-center relative pt-5 ${p.highlight ? 'border-brand ring-1 ring-brand/50' : ''}`}>
+              {p.badge && (
+                <div className={`absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] font-bold px-3 py-0.5 rounded-full whitespace-nowrap border ${
+                  p.highlight ? 'bg-brand text-white border-brand' : 'bg-gray-950 text-brand border-brand/40'
+                }`}>
+                  {p.badge.toUpperCase()}
                 </div>
               )}
-              <p className="font-bold text-white mt-1">{p.label}</p>
+              <p className="font-bold text-white">{p.label}</p>
               <p className="text-3xl font-extrabold text-white mt-2">${p.price}</p>
               <p className="text-gray-400 text-sm mt-1">{p.credits} credits</p>
-              <p className="text-gray-600 text-xs mb-5">${p.perCredit} per listing</p>
+              <p className="text-gray-600 text-xs mb-4">${p.perCredit}/listing</p>
               <Link href="/register" className={`block text-sm py-2 rounded-lg font-semibold transition-colors ${
                 p.highlight ? 'btn-primary' : 'btn-secondary'
               }`}>

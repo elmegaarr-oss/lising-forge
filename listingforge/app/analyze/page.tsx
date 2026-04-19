@@ -11,7 +11,11 @@ export default async function Page() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
   const admin = createAdminClient()
-  const { data: profile } = await admin.from('profiles').select('credits').eq('id', user.id).single()
+  const [{ data: profile }, { count: paidCount }] = await Promise.all([
+    admin.from('profiles').select('credits').eq('id', user.id).single(),
+    admin.from('payments').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'completed'),
+  ])
+  const isPaid = (paidCount ?? 0) > 0
   return (
     <>
       <Navbar credits={profile?.credits ?? 0} />
@@ -20,7 +24,7 @@ export default async function Page() {
           <h1 className="text-2xl font-bold text-white mb-2">Review Analyzer</h1>
           <p className="text-gray-400 text-sm">Paste buyer reviews from Amazon, Wildberries, or any marketplace. AI extracts pain points and rewrites your listing to close every objection. 1 credit.</p>
         </div>
-        <ToolClient initialCredits={profile?.credits ?? 0} />
+        <ToolClient initialCredits={profile?.credits ?? 0} isPaid={isPaid} />
       </main>
     </>
   )

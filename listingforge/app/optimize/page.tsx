@@ -13,7 +13,11 @@ export default async function OptimizePage() {
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
-  const { data: profile } = await admin.from('profiles').select('credits').eq('id', user.id).single()
+  const [{ data: profile }, { count: paidCount }] = await Promise.all([
+    admin.from('profiles').select('credits').eq('id', user.id).single(),
+    admin.from('payments').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'completed'),
+  ])
+  const isPaid = (paidCount ?? 0) > 0
 
   return (
     <>
@@ -25,7 +29,7 @@ export default async function OptimizePage() {
             Paste any existing product listing — AI analyzes weaknesses and rewrites it for maximum ranking and conversions. 1 credit.
           </p>
         </div>
-        <OptimizerClient initialCredits={profile?.credits ?? 0} />
+        <OptimizerClient initialCredits={profile?.credits ?? 0} isPaid={isPaid} />
       </main>
     </>
   )

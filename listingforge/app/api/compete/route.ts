@@ -34,6 +34,22 @@ export async function POST(request: Request) {
 
   const prompt = buildCompetitorPrompt(platform, language ?? 'English', competitorListing, yourProduct, tone)
 
+  const { count: paidCount } = await admin
+    .from('payments').select('*', { count: 'exact', head: true })
+    .eq('user_id', user.id).eq('status', 'completed')
+  const isPaidUser = (paidCount ?? 0) > 0
+
+  // ── Free-tier daily limit: 2 generations per 6h ──────────────────
+  if (!isPaidUser) {
+    if (!checkRateLimit(`freetier:${user.id}`, 2, 21600000)) {
+      const wait = retryAfterSeconds(`freetier:${user.id}`, 21600000)
+      return NextResponse.json(
+        { error: `Free accounts are limited to 2 generations per 6 hours. Try again in ${Math.ceil(wait / 60)} min or upgrade your account.`, retry_after: wait },
+        { status: 429 }
+      )
+    }
+  }
+
   // Pre-deduct credits (optimistic lock — prevents race condition double-spend)
   const { error: deductError } = await admin
     .from('profiles')

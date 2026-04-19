@@ -113,6 +113,17 @@ export async function POST(request: Request) {
   const input       = sanitizeInput(body.input ?? {})
   const isImageMode = genMode === 'image'
   const isAutoMode  = genMode === 'auto'
+  // ── Free-tier daily limit: 2 generations per 6h ──────────────────
+  if (!isPaidUser) {
+    if (!checkRateLimit(`freetier:${user.id}`, 2, 21600000)) {
+      const wait = retryAfterSeconds(`freetier:${user.id}`, 21600000)
+      return NextResponse.json(
+        { error: `Free accounts are limited to 2 generations per 6 hours. Try again in ${Math.ceil(wait / 60)} min or upgrade your account.`, retry_after: wait },
+        { status: 429 }
+      )
+    }
+  }
+
   const creditCost  = isImageMode ? 2 : 1
 
   if (!isPaidUser && isImageMode) {

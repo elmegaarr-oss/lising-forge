@@ -1,7 +1,7 @@
 export const maxDuration = 120
 
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { checkRateLimit } from '@/lib/ratelimit'
+import { checkRateLimit, retryAfterSeconds } from '@/lib/ratelimit'
 import { NextResponse } from 'next/server'
 
 function sseEvent(data: object) {
@@ -36,6 +36,22 @@ export async function POST(request: Request) {
     stars: Number(r.stars) || 3,
     text: String(r.text ?? '').slice(0, 500),
   }))
+
+  // ── isPaidUser + free-tier 2/6h limit ───────────────────────────────────────
+  const { count: paidCount } = await admin
+    .from('payments').select('*', { count: 'exact', head: true })
+    .eq('user_id', user.id).eq('status', 'completed')
+  const isPaidUser = (paidCount ?? 0) > 0
+
+  if (!isPaidUser) {
+    if (!checkRateLimit(`freetier:${user.id}`, 2, 6 * 3600 * 1000)) {
+      const wait = retryAfterSeconds(`freetier:${user.id}`, 6 * 3600 * 1000)
+      return NextResponse.json(
+        { error: `Free accounts are limited to 2 generations per 6 hours. Try again in ${Math.ceil(wait / 60)} min or upgrade your account.`, retry_after: wait },
+        { status: 429 }
+      )
+    }
+  }
 
   const { error: deductError } = await admin
     .from('profiles').update({ credits: profile.credits - CREDIT_COST })

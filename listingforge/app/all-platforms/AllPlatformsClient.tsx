@@ -1,15 +1,65 @@
 'use client'
 import { useState, useRef } from 'react'
-import { Loader2, Zap, AlertCircle, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { Loader2, Zap, AlertCircle, Copy, ChevronDown, ChevronUp } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 
 const LANGUAGES = ['English','Russian','German','French','Spanish','Chinese','Japanese','Arabic']
 const PLATFORM_META: Record<string, { label: string; emoji: string; color: string }> = {
-  amazon:      { label: 'Amazon',      emoji: '📦', color: 'border-orange-400/30 bg-orange-400/5' },
-  shopify:     { label: 'Shopify',     emoji: '🛍️', color: 'border-green-400/30 bg-green-400/5' },
-  etsy:        { label: 'Etsy',        emoji: '🎨', color: 'border-red-400/30 bg-red-400/5' },
-  ebay:        { label: 'eBay',        emoji: '🔨', color: 'border-blue-400/30 bg-blue-400/5' },
-  wildberries: { label: 'Wildberries', emoji: '🫐', color: 'border-purple-400/30 bg-purple-400/5' },
+  amazon:      { label: 'Amazon',      emoji: '\u{1F4E6}', color: 'border-orange-400/30 bg-orange-400/5' },
+  shopify:     { label: 'Shopify',     emoji: '\u{1F6CD}\uFE0F', color: 'border-green-400/30 bg-green-400/5' },
+  etsy:        { label: 'Etsy',        emoji: '\u{1F3A8}', color: 'border-red-400/30 bg-red-400/5' },
+  ebay:        { label: 'eBay',        emoji: '\u{1F528}', color: 'border-blue-400/30 bg-blue-400/5' },
+  wildberries: { label: 'Wildberries', emoji: '\u{1FAD0}', color: 'border-purple-400/30 bg-purple-400/5' },
+}
+
+// Separate component — avoids React hooks-in-map violation
+function PlatformCard({ id, entry, copyLabel, failedLabel, readyLabel }: {
+  id: string
+  entry?: { data?: any; error?: string }
+  copyLabel: string
+  failedLabel: string
+  readyLabel: string
+}) {
+  const [open, setOpen] = useState(true)
+  const meta = PLATFORM_META[id]
+  const fullText = entry?.data
+    ? Object.entries(entry.data).map(([k, v]: any) => `${k.toUpperCase().replace(/_/g,' ')}\n${Array.isArray(v) ? v.join('\n') : v}`).join('\n\n')
+    : ''
+
+  return (
+    <div className={`card border ${meta.color} space-y-3`}>
+      <div className="flex items-center justify-between gap-2 cursor-pointer" onClick={() => setOpen(o => !o)}>
+        <div className="flex items-center gap-2">
+          <span className="text-lg">{meta.emoji}</span>
+          <span className="font-semibold text-white text-sm">{meta.label}</span>
+          {entry?.error && <span className="text-xs text-red-400 bg-red-900/20 px-2 py-0.5 rounded-full">{failedLabel}</span>}
+          {entry?.data && <span className="text-xs text-green-400 bg-green-900/20 px-2 py-0.5 rounded-full">{readyLabel}</span>}
+        </div>
+        <div className="flex items-center gap-2">
+          {entry?.data && (
+            <button type="button" onClick={e => { e.stopPropagation(); navigator.clipboard.writeText(fullText) }}
+              className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-gray-700 text-gray-400 hover:border-brand hover:text-brand transition-colors">
+              <Copy size={11} /> {copyLabel}
+            </button>
+          )}
+          {open ? <ChevronUp size={14} className="text-gray-500" /> : <ChevronDown size={14} className="text-gray-500" />}
+        </div>
+      </div>
+      {open && entry?.error && <p className="text-sm text-red-400 bg-red-900/10 rounded-lg px-3 py-2">{entry.error}</p>}
+      {open && entry?.data && (
+        <div className="space-y-3">
+          {Object.entries(entry.data).map(([k, v]: any) => (
+            <div key={k}>
+              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{k.replace(/_/g,' ')}</p>
+              {Array.isArray(v)
+                ? <ul className="space-y-1">{v.map((item: string, i: number) => <li key={i} className="text-sm text-gray-300 flex gap-2"><span className="text-gray-600 shrink-0">&bull;</span>{item}</li>)}</ul>
+                : <p className="text-sm text-gray-300 leading-relaxed">{String(v)}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function AllPlatformsClient({ initialCredits }: { initialCredits: number }) {
@@ -101,46 +151,16 @@ export default function AllPlatformsClient({ initialCredits }: { initialCredits:
       {results && (
         <div className="space-y-4">
           <h2 className="text-white font-semibold">{t('allp.results.title')}</h2>
-          {['amazon','shopify','etsy','ebay','wildberries'].map(id => {
-            const meta = PLATFORM_META[id]
-            const entry = results[id]
-            const fullText = entry?.data ? Object.entries(entry.data).map(([k, v]: any) => `${k.toUpperCase().replace(/_/g,' ')}\n${Array.isArray(v) ? v.join('\n') : v}`).join('\n\n') : ''
-            const [open, setOpen] = useState(true)
-            return (
-              <div key={id} className={`card border ${meta.color} space-y-3`}>
-                <div className="flex items-center justify-between gap-2 cursor-pointer" onClick={() => setOpen(o => !o)}>
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">{meta.emoji}</span>
-                    <span className="font-semibold text-white text-sm">{meta.label}</span>
-                    {entry?.error && <span className="text-xs text-red-400 bg-red-900/20 px-2 py-0.5 rounded-full">{t('allp.badge.failed')}</span>}
-                    {entry?.data && <span className="text-xs text-green-400 bg-green-900/20 px-2 py-0.5 rounded-full">{t('allp.badge.ready')}</span>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {entry?.data && (
-                      <button type="button" onClick={e => { e.stopPropagation(); navigator.clipboard.writeText(fullText) }}
-                        className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-gray-700 text-gray-400 hover:border-brand hover:text-brand transition-colors">
-                        <Copy size={11} /> {t('common.copy')}
-                      </button>
-                    )}
-                    {open ? <ChevronUp size={14} className="text-gray-500" /> : <ChevronDown size={14} className="text-gray-500" />}
-                  </div>
-                </div>
-                {open && entry?.error && <p className="text-sm text-red-400 bg-red-900/10 rounded-lg px-3 py-2">{entry.error}</p>}
-                {open && entry?.data && (
-                  <div className="space-y-3">
-                    {Object.entries(entry.data).map(([k, v]: any) => (
-                      <div key={k}>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{k.replace(/_/g,' ')}</p>
-                        {Array.isArray(v)
-                          ? <ul className="space-y-1">{v.map((item: string, i: number) => <li key={i} className="text-sm text-gray-300 flex gap-2"><span className="text-gray-600 shrink-0">•</span>{item}</li>)}</ul>
-                          : <p className="text-sm text-gray-300 leading-relaxed">{String(v)}</p>}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+          {['amazon','shopify','etsy','ebay','wildberries'].map(id => (
+            <PlatformCard
+              key={id}
+              id={id}
+              entry={results[id]}
+              copyLabel={t('common.copy')}
+              failedLabel={t('allp.badge.failed')}
+              readyLabel={t('allp.badge.ready')}
+            />
+          ))}
         </div>
       )}
     </form>

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { CheckCircle, AlertTriangle, XCircle, Info, ChevronRight } from 'lucide-react'
+import { useI18n } from '@/lib/i18n/context'
 
 // ─── Scoring engine (rule-based, runs client-side — zero API calls) ───────────
 
@@ -83,7 +84,7 @@ function scoreListing(text: string): ScoreResult {
   }
 
   // ── 4. Structure — bullets/lists (0–15 pts) ─────────────────────────────────
-  const bullets = lines.filter(l => /^[-•*]|^\d+\./.test(l))
+  const bullets = lines.filter(l => /^[-\u2022*]|^\d+\./.test(l))
   let structScore = 0
   if (bullets.length >= 5) {
     structScore = 15
@@ -179,6 +180,7 @@ const ISSUE_ICON: Record<string, any> = {
 }
 
 export default function ScoreClient() {
+  const { t } = useI18n()
   const [text, setText]     = useState('')
   const [result, setResult] = useState<ScoreResult | null>(null)
 
@@ -187,28 +189,36 @@ export default function ScoreClient() {
     setResult(scoreListing(text))
   }
 
+  const gradeMsg = (score: number) => {
+    if (score >= 85) return t('score.grade.A')
+    if (score >= 70) return t('score.grade.B')
+    if (score >= 50) return t('score.grade.C')
+    if (score >= 30) return t('score.grade.D')
+    return t('score.grade.F')
+  }
+
   return (
     <div className="space-y-6">
       {/* Input */}
       <div className="card space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
-            Paste your product listing
+            {t('score.listing.label')}
           </label>
           <textarea
             value={text}
             onChange={e => { setText(e.target.value); setResult(null) }}
-            placeholder="Paste your full listing here — title, bullets, description, keywords. The more you include, the more accurate the score."
+            placeholder={t('score.listing.placeholder')}
             rows={10}
             className="input w-full resize-y text-sm font-mono"
           />
-          <p className="text-xs text-gray-600 mt-1">{text.split(/\s+/).filter(Boolean).length} words</p>
+          <p className="text-xs text-gray-600 mt-1">{text.split(/\s+/).filter(Boolean).length} {t('score.words')}</p>
         </div>
         <button
           onClick={analyze}
           disabled={text.trim().length < 10}
           className="btn-primary w-full py-3 font-semibold disabled:opacity-40">
-          Analyze Listing →
+          {t('score.submit')}
         </button>
       </div>
 
@@ -220,13 +230,7 @@ export default function ScoreClient() {
             <div className="flex flex-col sm:flex-row items-center gap-6">
               <GradeRing score={result.total} grade={result.grade} />
               <div className="flex-1 space-y-2 w-full">
-                <h2 className="text-lg font-bold text-white">
-                  {result.total >= 85 ? 'Excellent listing!' :
-                   result.total >= 70 ? 'Good — a few improvements will help' :
-                   result.total >= 50 ? 'Needs work — significant opportunities' :
-                   result.total >= 30 ? 'Weak — major issues to fix' :
-                   'Critical — start from scratch or use AI rewrite'}
-                </h2>
+                <h2 className="text-lg font-bold text-white">{gradeMsg(result.total)}</h2>
                 <div className="space-y-1.5">
                   {result.breakdown.map(b => (
                     <div key={b.label} className="flex items-center gap-3">
@@ -248,13 +252,13 @@ export default function ScoreClient() {
           {/* Issues */}
           {result.issues.length > 0 && (
             <div className="card space-y-3">
-              <h3 className="font-semibold text-white text-sm">Issues to fix</h3>
+              <h3 className="font-semibold text-white text-sm">{t('score.issues.title')}</h3>
               <ul className="space-y-2.5">
                 {result.issues.map((issue, i) => (
                   <li key={i} className="flex gap-2.5">
                     {ISSUE_ICON[issue.type]}
                     <div>
-                      <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{issue.category} · </span>
+                      <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{issue.category} &middot; </span>
                       <span className="text-sm text-gray-300">{issue.msg}</span>
                     </div>
                   </li>
@@ -266,7 +270,7 @@ export default function ScoreClient() {
           {/* Strengths */}
           {result.strengths.length > 0 && (
             <div className="card space-y-3">
-              <h3 className="font-semibold text-white text-sm">What's working</h3>
+              <h3 className="font-semibold text-white text-sm">{t('score.strengths.title')}</h3>
               <ul className="space-y-2">
                 {result.strengths.map((s, i) => (
                   <li key={i} className="flex gap-2 text-sm text-gray-300">
@@ -283,14 +287,10 @@ export default function ScoreClient() {
             <div className="rounded-xl border border-brand/30 bg-brand/5 px-5 py-4 flex items-center gap-3">
               <ChevronRight size={18} className="text-brand shrink-0" />
               <div className="flex-1">
-                <p className="text-sm font-medium text-white">
-                  Want ListingForge to fix all these issues automatically?
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Our AI rewrites your listing from scratch — platform-optimized, SEO-focused, conversion-ready.
-                </p>
+                <p className="text-sm font-medium text-white">{t('score.cta.title')}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{t('score.cta.desc')}</p>
               </div>
-              <a href="/register" className="btn-primary text-xs py-1.5 px-3 shrink-0">Try Free</a>
+              <a href="/register" className="btn-primary text-xs py-1.5 px-3 shrink-0">{t('score.cta.btn')}</a>
             </div>
           )}
         </div>

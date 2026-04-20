@@ -20,7 +20,8 @@
     "openai": "^4",
     "clsx": "^2",
     "lucide-react": "^0.383.0",
-    "resend": "^4"
+    "resend": "^4",
+    "@imgly/background-removal": "^1.4.5"
   },
   "devDependencies": {
     "typescript": "^5",

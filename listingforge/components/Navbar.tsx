@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords, Clock, BarChart2, Mail, Check, Layers, RefreshCw, GitBranch, MessageSquare, Palette } from 'lucide-react'
+import { Zap, ChevronDown, Sparkles, UploadCloud, FileSearch, Star, Swords, Clock, BarChart2, Mail, Check, Layers, RefreshCw, GitBranch, MessageSquare, Camera } from 'lucide-react'
 import { useI18n } from '@/lib/i18n/context'
 import { LOCALES, LOCALE_LABELS } from '@/lib/i18n/translations'
 import { useState, useRef, useEffect } from 'react'
@@ -102,58 +102,50 @@ export default function Navbar({ credits }: NavbarProps) {
             </span>
           )}
 
-          <div className="hidden sm:flex items-center gap-1">
+          <div className="hidden sm:flex items-center gap-0.5">
             <Link href="/optimize" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <FileSearch size={13} /> Optimize
+              <FileSearch size={13} /> {t('nav.optimize')}
             </Link>
             <Link href="/analyze" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <Star size={13} /> Reviews
+              <Star size={13} /> {t('nav.reviews')}
             </Link>
             <Link href="/compete" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <Swords size={13} /> Compete
-            </Link>
-            <Link href="/bulk" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <UploadCloud size={13} /> Bulk
+              <Swords size={13} /> {t('nav.compete')}
             </Link>
             <Link href="/history" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <Clock size={13} /> History
+              <Clock size={13} /> {t('nav.history')}
             </Link>
-            <Link href="/score" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-              <BarChart2 size={13} /> Score
+            <Link href="/photo-studio" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
+              <Camera size={13} /> {t('nav.photo_studio')}
             </Link>
             {/* More Tools */}
             <div ref={moreRef} className="relative">
               <button onClick={() => setOpenMore(o => !o)}
                 className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors px-2 py-1.5 rounded-lg hover:bg-gray-800">
-                <Sparkles size={13} /> More <ChevronDown size={11} className={`transition-transform ${openMore ? 'rotate-180' : ''}`} />
+                <Sparkles size={13} /> {t('nav.more')} <ChevronDown size={11} className={`transition-transform ${openMore ? 'rotate-180' : ''}`} />
               </button>
               {openMore && (
-                <div className="absolute right-0 top-full mt-1 w-52 bg-gray-900 border border-gray-700 rounded-xl shadow-xl overflow-hidden z-50">
-                  <Link href="/all-platforms" onClick={() => setOpenMore(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors">
-                    <Layers size={13} className="text-brand" /> All Platforms
-                    <span className="ml-auto text-xs text-brand font-medium">3cr</span>
-                  </Link>
-                  <Link href="/review-respond" onClick={() => setOpenMore(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors">
-                    <MessageSquare size={13} className="text-green-400" /> Review Responder
-                    <span className="ml-auto text-xs text-gray-500">1cr</span>
-                  </Link>
-                  <Link href="/seasonal" onClick={() => setOpenMore(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors">
-                    <RefreshCw size={13} className="text-orange-400" /> Seasonal Refresh
-                    <span className="ml-auto text-xs text-gray-500">1cr</span>
-                  </Link>
-                  <Link href="/ab-variants" onClick={() => setOpenMore(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors">
-                    <GitBranch size={13} className="text-purple-400" /> A/B Variants
-                    <span className="ml-auto text-xs text-gray-500">2cr</span>
-                  </Link>
-                  <Link href="/score" onClick={() => setOpenMore(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 hover:text-white transition-colors">
-                    <BarChart2 size={13} className="text-blue-400" /> Score Checker
-                    <span className="ml-auto text-xs text-gray-500">free</span>
-                  </Link>
+                <div className="absolute right-0 top-full mt-1 w-72 bg-gray-900 border border-gray-700 rounded-xl shadow-xl overflow-hidden z-50">
+                  {[
+                    { href: '/all-platforms',  icon: <Layers size={14} className="text-brand" />,           name: t('nav.tool.all_platforms'),    desc: t('nav.desc.all_platforms'),    badge: '3cr',  bc: 'text-brand' },
+                    { href: '/review-respond', icon: <MessageSquare size={14} className="text-green-400" />, name: t('nav.tool.review_responder'), desc: t('nav.desc.review_responder'), badge: '1cr',  bc: 'text-gray-500' },
+                    { href: '/seasonal',       icon: <RefreshCw size={14} className="text-orange-400" />,    name: t('nav.tool.seasonal'),         desc: t('nav.desc.seasonal'),         badge: '1cr',  bc: 'text-gray-500' },
+                    { href: '/ab-variants',    icon: <GitBranch size={14} className="text-purple-400" />,    name: t('nav.tool.ab_variants'),      desc: t('nav.desc.ab_variants'),      badge: '2cr',  bc: 'text-gray-500' },
+                    { href: '/bulk',           icon: <UploadCloud size={14} className="text-cyan-400" />,    name: t('nav.bulk'),                  desc: null,                           badge: '1cr',  bc: 'text-gray-500' },
+                    { href: '/score',          icon: <BarChart2 size={14} className="text-blue-400" />,      name: t('nav.tool.score_checker'),    desc: t('nav.desc.score_checker'),    badge: 'free', bc: 'text-green-500' },
+                  ].map((item, i) => (
+                    <Link key={i} href={item.href} onClick={() => setOpenMore(false)}
+                      className="flex items-start gap-3 px-4 py-3 hover:bg-gray-800 transition-colors group border-b border-gray-800/60 last:border-0">
+                      <span className="mt-0.5 shrink-0">{item.icon}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm text-gray-200 group-hover:text-white font-medium">{item.name}</span>
+                          <span className={`text-xs shrink-0 ${item.bc}`}>{item.badge}</span>
+                        </div>
+                        {item.desc && <p className="text-xs text-gray-500 mt-0.5 leading-tight">{item.desc}</p>}
+                      </div>
+                    </Link>
+                  ))}
                 </div>
               )}
             </div>

@@ -193,7 +193,7 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
   }
 
   const creditCost  = mode === 'image' ? 2 : 1
-  const photoLocked = mode === 'image' && !isPaidUser
+  const photoLocked = false // Beta: unlocked for all users
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -214,15 +214,14 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
 
         {/* Photo mode */}
         <button type="button"
-          onClick={() => { if (!isPaidUser) return; setMode('image'); setError('') }}
-          title={!isPaidUser ? t('form.trial.locked') : undefined}
+          onClick={() => { setMode('image'); setError('') }}
           className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-medium transition-colors ${
-            mode === 'image' ? 'bg-brand text-white' : !isPaidUser ? 'text-gray-600 cursor-not-allowed' : 'text-gray-400 hover:text-gray-200'
+            mode === 'image' ? 'bg-brand text-white' : 'text-gray-400 hover:text-gray-200'
           }`}>
-          {!isPaidUser ? <Lock size={13} /> : <ImageIcon size={14} />}
+          <ImageIcon size={14} />
           {t('form.mode.image')}
           <span className={`text-xs px-1.5 py-0.5 rounded ${mode === 'image' ? 'bg-white/20' : 'bg-gray-700'}`}>
-            {!isPaidUser ? '🔒' : t('form.mode.image.cost')}
+            {t('form.mode.image.cost')}
           </span>
         </button>
 
@@ -391,12 +390,6 @@ export default function GenerateForm({ onResult, onNoCredits, onPlatformChange, 
         </div>
       )}
 
-      {/* Photo locked notice */}
-      {photoLocked && (
-        <div className="flex items-center gap-2 text-sm text-yellow-400 bg-yellow-900/10 border border-yellow-600/30 rounded-lg px-3 py-2">
-          <Lock size={13} /> {t('form.trial.locked')}
-        </div>
-      )}
 
       {/* ── TEXT MODE ── */}
       {mode === 'text' && (

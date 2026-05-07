@@ -153,7 +153,7 @@ export default function TermsPage() {
 
       <footer className="border-t border-gray-800 mt-16 py-6 px-4">
         <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-600">
-          <span>&copy; {new Date().getFullYear()} Forzena. All rights reserved.</span>
+          <span>&copy; {new Date().getFullYear()} Forzena. All rights reserved.!!!!</span>
           <span className="flex items-center gap-3">
             <Link href="/terms" className="hover:text-gray-400 transition-colors">Terms</Link>
             <Link href="/privacy" className="hover:text-gray-400 transition-colors">Privacy</Link>

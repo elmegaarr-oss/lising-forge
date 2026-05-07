@@ -570,6 +570,25 @@ function buildProfessionalOverlay(input: Record<string, string>): string {
 
 // ─── Main prompt builder ──────────────────────────────────────────────────────
 
+function buildKeywordEnforcement(raw: string): string {
+  if (!raw?.trim()) return ''
+  const kws = raw.split(',').map(k => k.trim()).filter(Boolean)
+  if (kws.length === 0) return ''
+  const list = kws.map(k => `  • "${k}"`).join('\n')
+  return `
+## ⚠️ MANDATORY KEYWORDS — ZERO EXCEPTIONS
+These keywords are the seller's SEO strategy. They MUST appear verbatim (exact phrase) in your output:
+${list}
+
+Rules:
+- Each keyword must appear at least ONCE in title, bullets, OR description
+- Do NOT paraphrase, translate, or substitute synonyms — exact phrases only
+- After writing the listing, verify each keyword is present before returning
+- Add "keywords_confirmed" array to the JSON with every keyword you've included
+
+Missing even one keyword is a critical failure.`
+}
+
 export function buildPrompt(
   platform: string,
   language: string,
@@ -582,6 +601,7 @@ export function buildPrompt(
   const catStrategy    = category ? `\n${CATEGORY_STRATEGIES[category]}\n` : ''
   const fewShot        = FEW_SHOT_EXAMPLES[platform] ?? FEW_SHOT_EXAMPLES.general
   const proOverlay     = buildProfessionalOverlay(input)
+  const kwEnforcement  = buildKeywordEnforcement(input.keyword_priority ?? '')
 
   return `You are a world-class e-commerce copywriter specializing in ${p.name} marketplace optimization. Your listings consistently outperform 95% of competitors because you combine deep platform algorithm knowledge with buyer psychology mastery and category expertise.
 
@@ -590,6 +610,7 @@ ${fewShot}
 ## Product Information
 ${fields}
 ${proOverlay}
+${kwEnforcement}
 
 ## Tone
 ${tone}
@@ -613,6 +634,7 @@ ${FORBIDDEN_PHRASES}
 
 ## Output Format
 ${p.schema}
+${input.keyword_priority?.trim() ? '\n"keywords_confirmed": ["keyword1", "keyword2"] // list every mandatory keyword confirmed present in the output' : ''}
 
 Return only the JSON. No markdown, no commentary outside the JSON object.`
 }

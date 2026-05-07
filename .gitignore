@@ -1,8 +1,13 @@
-node_modules/
-.env
-.env.local
-.DS_Store
+# per-app build artifacts
+*/.next/
+*/node_modules/
+*/.env.local
+*/.env
+
+# logs
 *.log
-saas-hub*
-nexus-arcade*
-.nexu
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
